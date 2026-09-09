@@ -1,0 +1,98 @@
+-- Idempotent schema; applied on API/worker start.
+CREATE TABLE IF NOT EXISTS projects (
+  id                BIGSERIAL PRIMARY KEY,
+  name              TEXT NOT NULL UNIQUE,              -- DNS-safe slug
+  repo_url          TEXT NOT NULL,                     -- https git URL, or dir:/samples/<x>
+  repo_full_name    TEXT,                              -- "owner/repo", used to match webhooks
+  production_branch TEXT NOT NULL DEFAULT 'main',
+  port              INT  NOT NULL DEFAULT 8080,
+  health_path       TEXT NOT NULL DEFAULT '/',
+  cpu_limit_milli   INT  NOT NULL DEFAULT 500,
+  mem_limit_mb      INT  NOT NULL DEFAULT 256,
+  rollout_timeout_s INT  NOT NULL DEFAULT 60,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS root_dir TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS env_vars (
+  id              BIGSERIAL PRIMARY KEY,
+  project_id      BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  key             TEXT NOT NULL,
+  value_encrypted BYTEA NOT NULL,
+  UNIQUE (project_id, key)
+);
+
+CREATE TABLE IF NOT EXISTS deployments (
+  id                BIGSERIAL PRIMARY KEY,
+  project_id        BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  environment       TEXT NOT NULL,                     -- production | preview:<branch>
+  branch            TEXT NOT NULL,
+  commit_sha        TEXT,
+  commit_message    TEXT,
+  trigger           TEXT NOT NULL,                     -- push | manual | rollback
+  status            TEXT NOT NULL DEFAULT 'queued',
+  image_id          TEXT,                              -- sha256:... immutable image id
+  rollback_of       BIGINT REFERENCES deployments(id),
+  container_name    TEXT,
+  url               TEXT,
+  failure_phase     TEXT,                              -- clone | build | rollout | healthcheck
+  failure_detail    TEXT,
+  queued_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  build_started_at  TIMESTAMPTZ,
+  build_finished_at TIMESTAMPTZ,
+  live_at           TIMESTAMPTZ,
+  finished_at       TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS deployments_project ON deployments (project_id, id DESC);
+
+-- The database, not app code, guarantees one active deploy per project+environment.
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_deploy
+  ON deployments (project_id, environment)
+  WHERE status IN ('building', 'deploying');
+
+CREATE TABLE IF NOT EXISTS build_jobs (
+  id            BIGSERIAL PRIMARY KEY,
+  deployment_id BIGINT REFERENCES deployments(id) ON DELETE CASCADE,
+  kind          TEXT NOT NULL DEFAULT 'deploy',        -- deploy | teardown | diagnose
+  payload       JSONB NOT NULL DEFAULT '{}',
+  status        TEXT NOT NULL DEFAULT 'queued',        -- queued | running | done | failed | cancelled
+  attempts      INT  NOT NULL DEFAULT 0,
+  run_after     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  locked_by     TEXT,
+  heartbeat_at  TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS build_jobs_queued ON build_jobs (run_after) WHERE status = 'queued';
+
+-- Test-only side table: proves each job body ran exactly once.
+CREATE TABLE IF NOT EXISTS job_runs (job_id BIGINT NOT NULL, worker TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+  delivery_id TEXT PRIMARY KEY,
+  event       TEXT NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS deployment_logs (
+  deployment_id BIGINT PRIMARY KEY REFERENCES deployments(id) ON DELETE CASCADE,
+  build_log     TEXT NOT NULL,
+  runtime_log   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS diagnoses (
+  id            BIGSERIAL PRIMARY KEY,
+  deployment_id BIGINT NOT NULL REFERENCES deployments(id) ON DELETE CASCADE,
+  source        TEXT NOT NULL,                         -- rules | llm
+  category      TEXT NOT NULL,
+  summary       TEXT NOT NULL,
+  evidence      JSONB NOT NULL,
+  suggested_fix TEXT,
+  confidence    REAL,
+  model         TEXT,
+  latency_ms    INT,
+  input_tokens  INT,
+  output_tokens INT,
+  user_feedback TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
