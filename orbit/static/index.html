@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit</title>
+<style>
+  :root { --bg:#0e1116; --panel:#161b22; --line:#262d36; --text:#e6edf3; --muted:#8b949e;
+          --ok:#3fb950; --bad:#f85149; --warn:#d29922; --info:#58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; letter-spacing:.3px; }
+  header .sp { flex:1; }
+  main { display:grid; grid-template-columns: 280px 1fr; min-height: calc(100vh - 50px); }
+  aside { border-right:1px solid var(--line); padding:12px; }
+  section { padding:16px 20px; overflow:auto; }
+  .proj { padding:8px 10px; border-radius:6px; cursor:pointer; display:flex; justify-content:space-between; gap:8px; }
+  .proj:hover, .proj.sel { background:var(--panel); }
+  .muted { color:var(--muted); }
+  .pill { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--line); white-space:nowrap; }
+  .s-live{color:var(--ok);border-color:var(--ok)} .s-failed{color:var(--bad);border-color:var(--bad)}
+  .s-building,.s-deploying{color:var(--warn);border-color:var(--warn)} .s-queued{color:var(--info);border-color:var(--info)}
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; font-size:12px; }
+  tr.row { cursor:pointer; } tr.row:hover td { background:var(--panel); }
+  button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 10px; cursor:pointer; font:inherit; }
+  button:hover { border-color:var(--muted); } button.primary { background:#238636; border-color:#2ea043; }
+  input { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 8px; font:inherit; }
+  pre#log { background:#010409; border:1px solid var(--line); border-radius:6px; padding:10px; height:360px; overflow:auto;
+            font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; margin:8px 0 0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; margin-top:12px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .cat { font-family:ui-monospace,monospace; font-size:13px; }
+  a { color:var(--info); }
+  .form { display:grid; gap:6px; margin-top:10px; }
+  h2 { font-size:15px; margin:0 0 4px; } h3 { font-size:13px; margin:0 0 6px; color:var(--muted); font-weight:500; }
+</style>
+</head>
+<body>
+<header>
+  <h1>◎ Orbit</h1><span class="muted">push to deploy, with a deploy doctor</span>
+  <span class="sp"></span>
+  <input id="token" type="password" placeholder="API token" style="width:180px">
+  <button onclick="saveToken()">Save</button>
+</header>
+<main>
+  <aside>
+    <div id="projects"></div>
+    <details style="margin-top:12px"><summary class="muted">New project</summary>
+      <div class="form">
+        <input id="np-name" placeholder="name (dns-safe)">
+        <input id="np-repo" placeholder="https://github.com/you/repo.git or dir:/samples/x">
+        <input id="np-full" placeholder="owner/repo (for webhooks, optional)">
+        <input id="np-port" placeholder="port" value="8080">
+        <input id="np-health" placeholder="health path" value="/">
+        <button class="primary" onclick="createProject()">Create</button>
+      </div>
+    </details>
+  </aside>
+  <section id="detail"><p class="muted">Pick a project, or create one.</p></section>
+</main>
+<script>
+let TOKEN = localStorage.getItem("orbit_token") || "";
+document.getElementById("token").value = TOKEN;
+let current = null, es = null, selectedDep = null;
+
+function saveToken(){ TOKEN = document.getElementById("token").value; localStorage.setItem("orbit_token", TOKEN); loadProjects(); }
+async function api(path, opts={}) {
+  const r = await fetch("/api/v1" + path, {...opts, headers:{"Authorization":"Bearer "+TOKEN, "Content-Type":"application/json", ...(opts.headers||{})}});
+  if (r.status === 204) return null;
+  const body = await r.json().catch(()=>({}));
+  if (!r.ok) throw new Error(body.detail || r.statusText);
+  return body;
+}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pill = s => `<span class="pill s-${esc(s)}">${esc(s)}</span>`;
+function dur(a,b){ if(!a||!b) return ""; return ((new Date(b)-new Date(a))/1000).toFixed(1)+"s"; }
+
+async function loadProjects() {
+  try {
+    const ps = await api("/projects");
+    document.getElementById("projects").innerHTML = ps.map(p =>
+      `<div class="proj ${current===p.id?"sel":""}" onclick="openProject(${p.id})"><span>${esc(p.name)}</span>${p.last_status?pill(p.last_status):""}</div>`
+    ).join("") || '<p class="muted">No projects yet.</p>';
+  } catch(e) { document.getElementById("projects").innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+}
+
+async function createProject() {
+  try {
+    const p = await api("/projects", {method:"POST", body: JSON.stringify({
+      name: v("np-name"), repo_url: v("np-repo"), repo_full_name: v("np-full") || null,
+      port: parseInt(v("np-port")||"8080"), health_path: v("np-health") || "/"})});
+    await loadProjects(); openProject(p.id);
+  } catch(e) { alert(e.message); }
+}
+const v = id => document.getElementById(id).value.trim();
+
+async function openProject(id) {
+  current = id; selectedDep = null; loadProjects();
+  const [p, deps, env] = await Promise.all([api(`/projects/${id}`), api(`/projects/${id}/deployments`), api(`/projects/${id}/env`)]);
+  const live = p.live.map(d => `<a href="${esc(d.url)}" target="_blank">${esc(d.url)}</a> <span class="muted">(${esc(d.environment)})</span>`).join("<br>") || '<span class="muted">nothing live yet</span>';
+  document.getElementById("detail").innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px">
+      <h2>${esc(p.name)}</h2><span class="muted">${esc(p.repo_url)}</span><span style="flex:1"></span>
+      <button class="primary" onclick="deploy()">Deploy ${esc(p.production_branch)}</button>
+    </div>
+    <div class="muted">port ${p.port} · health ${esc(p.health_path)} · ${p.cpu_limit_milli}m CPU · ${p.mem_limit_mb}MB</div>
+    <div style="margin-top:6px">${live}</div>
+    <table><thead><tr><th>#</th><th>status</th><th>env</th><th>commit</th><th>trigger</th><th>build</th><th>queued → live</th><th></th></tr></thead>
+    <tbody>${deps.map(d => `<tr class="row" onclick="openDep(${d.id})">
+      <td>${d.id}</td><td>${pill(d.status)}</td><td>${esc(d.environment)}</td>
+      <td><span class="cat">${esc((d.commit_sha||"").slice(0,7))}</span> ${esc((d.commit_message||"").slice(0,50))}</td>
+      <td>${esc(d.trigger)}</td><td>${dur(d.build_started_at,d.build_finished_at)}</td><td>${dur(d.queued_at,d.live_at)}</td>
+      <td>${["live","replaced"].includes(d.status)&&d.image_id?`<button onclick="event.stopPropagation();rollback(${d.id})">Rollback to this</button>`:""}
+          ${["queued","building"].includes(d.status)?`<button onclick="event.stopPropagation();cancelDep(${d.id})">Cancel</button>`:""}</td>
+    </tr>`).join("")}</tbody></table>
+    <div id="dep"></div>
+    <div class="card"><h3>Environment variables (values are write-only)</h3>
+      ${env.map(k => `<div><span class="cat">${esc(k)}</span> <button onclick="delEnv('${esc(k)}')">remove</button></div>`).join("") || '<span class="muted">none</span>'}
+      <div style="margin-top:8px;display:flex;gap:6px"><input id="ek" placeholder="KEY"><input id="ev" placeholder="value" type="password"><button onclick="setEnv()">Set</button></div>
+    </div>`;
+  if (deps.length) openDep(deps[0].id);
+}
+
+async function deploy(){ const d = await api(`/projects/${current}/deployments`, {method:"POST", body:"{}"}); await openProject(current); openDep(d.id); }
+async function rollback(id){ const d = await api(`/deployments/${id}/rollback`, {method:"POST"}); await openProject(current); openDep(d.id); }
+async function cancelDep(id){ try { await api(`/deployments/${id}/cancel`, {method:"POST"}); } catch(e){ alert(e.message); } openProject(current); }
+async function setEnv(){ await api(`/projects/${current}/env/${encodeURIComponent(v("ek"))}`, {method:"PUT", body: JSON.stringify({value: document.getElementById("ev").value})}); openProject(current); }
+async function delEnv(k){ await api(`/projects/${current}/env/${encodeURIComponent(k)}`, {method:"DELETE"}); openProject(current); }
+
+async function openDep(id) {
+  selectedDep = id;
+  if (es) es.close();
+  document.getElementById("dep").innerHTML = `<div class="card"><h3>Deployment #${id} · live log</h3><pre id="log"></pre><div id="diag"></div></div>`;
+  const pre = document.getElementById("log");
+  es = new EventSource(`/api/v1/deployments/${id}/logs?token=${encodeURIComponent(TOKEN)}`);
+  es.onmessage = ev => { const m = JSON.parse(ev.data); pre.textContent += m.line + "\n"; pre.scrollTop = pre.scrollHeight; };
+  es.addEventListener("end", () => { es.close(); setTimeout(() => { refreshRows(); loadDiagnosis(id); }, 300); });
+  loadDiagnosis(id);
+}
+
+async function refreshRows(){ if (current) { const keep = selectedDep; await openProject(current); } }
+
+async function loadDiagnosis(id, tries=0) {
+  const d = await api(`/deployments/${id}`);
+  if (d.status !== "failed") return;
+  const rows = await api(`/deployments/${id}/diagnosis`);
+  const el = document.getElementById("diag"); if (!el || selectedDep !== id) return;
+  if (!rows.length) { el.innerHTML = '<p class="muted">Deploy Doctor is diagnosing…</p>'; if (tries < 40) setTimeout(()=>loadDiagnosis(id, tries+1), 1500); return; }
+  el.innerHTML = `<h3 style="margin-top:12px">Deploy Doctor · failed during <b>${esc(d.failure_phase)}</b>: ${esc(d.failure_detail)}</h3>
+    <div class="grid2">${rows.map(r => `<div class="card" style="margin:0">
+      <div><b>${r.source === "llm" ? "AI (" + esc(r.model) + ")" : "Rule baseline"}</b> · <span class="cat">${esc(r.category)}</span> · confidence ${(r.confidence ?? 0).toFixed(2)}</div>
+      <p>${esc(r.summary)}</p>
+      <div class="muted">Evidence</div><ul>${(r.evidence||[]).map(e=>`<li class="cat">${esc(e)}</li>`).join("")}</ul>
+      <div class="muted">Suggested fix</div><p>${esc(r.suggested_fix)}</p>
+      <div class="muted">${r.latency_ms ?? 0} ms${r.cost_usd ? " · $" + r.cost_usd : ""}</div>
+    </div>`).join("")}</div>
+    ${rows.some(r=>r.source==="llm") ? `<div style="margin-top:8px">Was this right? <button onclick="fb(${id},true)">Yes</button> <button onclick="fb(${id},false)">No</button></div>` : ""}`;
+  if (rows.length === 1 && tries < 40) setTimeout(()=>loadDiagnosis(id, tries+1), 2000); // the LLM row may still be coming
+}
+async function fb(id, helpful){ await api(`/deployments/${id}/diagnosis/feedback`, {method:"POST", body: JSON.stringify({helpful})}); }
+
+loadProjects();
+setInterval(() => { if (current && !es?.readyState) loadProjects(); }, 5000);
+</script>
+</body>
+</html>
