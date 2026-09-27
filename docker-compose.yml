@@ -1,0 +1,66 @@
+name: orbit
+
+x-app: &app
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://orbit:orbit@postgres:5432/orbit
+    REDIS_URL: redis://redis:6379/0
+    TRAEFIK_API: http://traefik:8080
+    ROUTES_DIR: /routes
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_started }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: orbit, POSTGRES_PASSWORD: orbit, POSTGRES_DB: orbit }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orbit"]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    networks: [internal]
+
+  # Edge router. Routes are written by the worker as files (the "ingress" the control plane owns).
+  traefik:
+    image: traefik:v3.3
+    container_name: orbit-traefik
+    command:
+      - --entrypoints.web.address=:80
+      - --providers.file.directory=/routes
+      - --providers.file.watch=true
+      - --api.insecure=true
+      - --metrics.prometheus=true
+      - --accesslog=false
+    ports: ["${ORBIT_HTTP_PORT:-80}:80", "127.0.0.1:8081:8080"]
+    volumes: [routes:/routes]
+    networks: [internal]
+
+  api:
+    <<: *app
+    ports: ["127.0.0.1:8000:8000"]
+    networks: [internal]
+    volumes: [routes:/routes]
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "orbit.worker"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - routes:/routes
+      - ./samples:/samples:ro
+      - ./eval/cases:/eval-cases:ro
+    networks: [internal]
+
+volumes:
+  pgdata:
+  routes:
+
+networks:
+  internal:
