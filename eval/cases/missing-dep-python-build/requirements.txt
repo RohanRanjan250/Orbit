@@ -1,0 +1,2 @@
+flask==3.1.0
+flask-turbo-cache-pro==9.9.9
