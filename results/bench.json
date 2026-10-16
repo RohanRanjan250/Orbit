@@ -1,0 +1,24 @@
+{
+  "deploys_measured": 20,
+  "push_to_live_s": {
+    "p50": 3.72,
+    "p95": 4.1,
+    "max": 4.64
+  },
+  "warm_build_s": {
+    "p50": 0.71
+  },
+  "cold_first_deploy_s": 3.35,
+  "rollback_s": {
+    "runs": 2,
+    "median": 2.03,
+    "max": 2.28
+  },
+  "zero_downtime": {
+    "requests": 3710,
+    "failed": 0,
+    "rps_target": 50,
+    "errors": [],
+    "distinct_versions_seen": 21
+  }
+}

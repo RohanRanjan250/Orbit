@@ -1,0 +1,313 @@
+{
+  "cases": 20,
+  "deploys_that_did_not_fail": [],
+  "rules": {
+    "cases": 20,
+    "correct": 16,
+    "top1_accuracy": 0.8,
+    "median_latency_ms": 0
+  },
+  "llm": null,
+  "results": [
+    {
+      "case": "wrong-port-node",
+      "label": "wrong_port",
+      "status": "failed",
+      "failure_phase": "healthcheck",
+      "rules": {
+        "category": "wrong_port",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "Nothing accepted connections on the configured port.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "wrong-port-python",
+      "label": "wrong_port",
+      "status": "failed",
+      "failure_phase": "healthcheck",
+      "rules": {
+        "category": "wrong_port",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "Nothing accepted connections on the configured port.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "missing-dep-node",
+      "label": "missing_dependency",
+      "status": "failed",
+      "failure_phase": "rollout",
+      "rules": {
+        "category": "missing_dependency",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "A module is missing at runtime.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "missing-dep-python-build",
+      "label": "missing_dependency",
+      "status": "failed",
+      "failure_phase": "build",
+      "rules": {
+        "category": "missing_dependency",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "A dependency could not be installed.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "missing-dep-python-runtime",
+      "label": "missing_dependency",
+      "status": "failed",
+      "failure_phase": "rollout",
+      "rules": {
+        "category": "missing_dependency",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "A module is missing at runtime.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "build-fail-node",
+      "label": "build_command_failed",
+      "status": "failed",
+      "failure_phase": "build",
+      "rules": {
+        "category": "build_command_failed",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "The build failed.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "build-fail-docker",
+      "label": "build_command_failed",
+      "status": "failed",
+      "failure_phase": "build",
+      "rules": {
+        "category": "build_command_failed",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "The build failed.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "missing-env-node",
+      "label": "missing_env_var",
+      "status": "failed",
+      "failure_phase": "rollout",
+      "rules": {
+        "category": "crash_on_start",
+        "correct": false,
+        "latency_ms": 0,
+        "summary": "The app exited during start-up.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "missing-env-python",
+      "label": "missing_env_var",
+      "status": "failed",
+      "failure_phase": "rollout",
+      "rules": {
+        "category": "crash_on_start",
+        "correct": false,
+        "latency_ms": 0,
+        "summary": "The app exited during start-up.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "oom-node",
+      "label": "oom_killed",
+      "status": "failed",
+      "failure_phase": "rollout",
+      "rules": {
+        "category": "oom_killed",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "The container was killed for exceeding its memory limit.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "oom-python",
+      "label": "oom_killed",
+      "status": "failed",
+      "failure_phase": "rollout",
+      "rules": {
+        "category": "oom_killed",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "The container was killed for exceeding its memory limit.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "crash-node",
+      "label": "crash_on_start",
+      "status": "failed",
+      "failure_phase": "rollout",
+      "rules": {
+        "category": "crash_on_start",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "The app exited during start-up.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "crash-python",
+      "label": "crash_on_start",
+      "status": "failed",
+      "failure_phase": "rollout",
+      "rules": {
+        "category": "crash_on_start",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "The app exited during start-up.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "health-node",
+      "label": "healthcheck_path_wrong",
+      "status": "failed",
+      "failure_phase": "healthcheck",
+      "rules": {
+        "category": "healthcheck_path_wrong",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "The health check path returned 404.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "health-python",
+      "label": "healthcheck_path_wrong",
+      "status": "failed",
+      "failure_phase": "healthcheck",
+      "rules": {
+        "category": "healthcheck_path_wrong",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "The health check path returned 404.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "dockerfile-typo",
+      "label": "dockerfile_syntax",
+      "status": "failed",
+      "failure_phase": "build",
+      "rules": {
+        "category": "dockerfile_syntax",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "The Dockerfile could not be parsed.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "dockerfile-copy",
+      "label": "dockerfile_syntax",
+      "status": "failed",
+      "failure_phase": "build",
+      "rules": {
+        "category": "dockerfile_syntax",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "The Dockerfile could not be parsed.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "lockfile-node",
+      "label": "lockfile_mismatch",
+      "status": "failed",
+      "failure_phase": "build",
+      "rules": {
+        "category": "lockfile_mismatch",
+        "correct": true,
+        "latency_ms": 0,
+        "summary": "package-lock.json is out of sync with package.json.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "slow-start",
+      "label": "timeout",
+      "status": "failed",
+      "failure_phase": "healthcheck",
+      "rules": {
+        "category": "wrong_port",
+        "correct": false,
+        "latency_ms": 0,
+        "summary": "Nothing accepted connections on the configured port.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    },
+    {
+      "case": "bad-base-image",
+      "label": "image_pull_error",
+      "status": "failed",
+      "failure_phase": "build",
+      "rules": {
+        "category": "build_command_failed",
+        "correct": false,
+        "latency_ms": 0,
+        "summary": "The build failed.",
+        "input_tokens": null,
+        "output_tokens": null,
+        "model": "rules-v1"
+      }
+    }
+  ]
+}
