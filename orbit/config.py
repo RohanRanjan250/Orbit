@@ -16,3 +16,13 @@ BUILD_TIMEOUT_S = int(os.environ.get("ORBIT_BUILD_TIMEOUT_S", "600"))
 HEARTBEAT_S = 5
 STALE_AFTER_S = 30
 MAX_ATTEMPTS = 3
+
+# --- runtime backend ---
+RUNTIME = os.environ.get("ORBIT_RUNTIME", "docker")            # docker | k8s
+PUBLIC_SCHEME = os.environ.get("ORBIT_PUBLIC_SCHEME", "http")   # scheme apps are reachable on
+ROUTE_TLS = os.environ.get("ORBIT_ROUTE_TLS", "false") == "true"  # also create a TLS (websecure) route
+REGISTRY_PUSH = os.environ.get("ORBIT_REGISTRY_PUSH", "registry.orbit-system.svc.cluster.local:5000")
+REGISTRY_PULL = os.environ.get("ORBIT_REGISTRY_PULL", "localhost:30500")
+BUILDKIT_ADDR = os.environ.get("ORBIT_BUILDKIT_ADDR", "tcp://buildkitd.orbit-builds.svc.cluster.local:1234")
+TRAEFIK_NAMESPACE = os.environ.get("ORBIT_TRAEFIK_NAMESPACE", "kube-system")
+PUBLIC_PORT_SUFFIX = os.environ.get("ORBIT_PUBLIC_PORT_SUFFIX", "" if HTTP_PORT == 80 else f":{HTTP_PORT}")

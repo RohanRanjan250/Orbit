@@ -6,11 +6,8 @@ The Kubernetes ideas map directly:
   IngressRoute               -> a Traefik dynamic-config file the control plane writes atomically
   resource limits / PSP      -> mem/cpu/pids limits, cap_drop ALL, no-new-privileges
 """
-import os
 import pathlib
 import socket
-import subprocess
-import tempfile
 import time
 
 import docker
@@ -72,34 +69,6 @@ def remove_network(project: str) -> None:
         except docker.errors.APIError:
             pass
     net.remove()
-
-
-# --- build ---------------------------------------------------------------------------------
-
-def build(src: pathlib.Path, tag: str, log, should_cancel, timeout_s: int = config.BUILD_TIMEOUT_S):
-    """docker build via BuildKit, streaming every line to `log`. Returns (image_id | None, error)."""
-    iid = pathlib.Path(tempfile.mkdtemp()) / "iid"
-    cmd = ["docker", "build", "--progress=plain", "--iidfile", str(iid), "-t", tag, str(src)]
-    env = {**os.environ, "DOCKER_BUILDKIT": "1"}
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, bufsize=1)
-    start = time.monotonic()
-    last_check = start
-    assert proc.stdout
-    for line in proc.stdout:
-        log(line)
-        now = time.monotonic()
-        if now - start > timeout_s:
-            proc.kill()
-            return None, f"build exceeded {timeout_s}s timeout"
-        if now - last_check > 2:
-            last_check = now
-            if should_cancel():
-                proc.kill()
-                return None, "cancelled"
-    code = proc.wait()
-    if code != 0:
-        return None, f"docker build exited with code {code}"
-    return iid.read_text().strip(), None
 
 
 # --- run & health-gate ---------------------------------------------------------------------
