@@ -12,7 +12,7 @@ import traceback
 
 import psycopg
 
-from . import config, db, doctor, jobqueue, logs, metrics, runtime, states
+from . import backends, config, db, doctor, jobqueue, logs, metrics, states
 from .detect import detect
 from .util import decrypt, hostname_for, redact
 
@@ -99,13 +99,6 @@ def mark_failed(dep_id: int, src: str, phase: str, detail: str, log) -> None:
     metrics.DEPLOYS.labels("failed").inc()
 
 
-def retire_later(container_name: str, drain_s: float = 2.0) -> None:
-    """Retire a replaced container off the hot path: let in-flight requests drain, then SIGTERM + 10s grace."""
-    def _go():
-        time.sleep(drain_s)
-        runtime.remove_container(container_name, grace_s=10)
-    threading.Thread(target=_go, daemon=True).start()
-
 
 def archive_logs(dep_id: int, runtime_log: str | None = None) -> None:
     with conn() as c:
@@ -143,7 +136,7 @@ def run_deploy(job) -> str:
     metrics.QUEUE_WAIT.observe(time.time() - dep["queued_at"].timestamp())
     name, env = project["name"], dep["environment"]
     host = hostname_for(name, env)
-    port_suffix = "" if config.HTTP_PORT == 80 else f":{config.HTTP_PORT}"
+    backend = backends.get()
     log(f"[orbit] deployment #{dep_id} of {name} ({env}) picked up by {WORKER_ID}")
 
     work = pathlib.Path(tempfile.mkdtemp(prefix=f"orbit-{dep_id}-"))
@@ -186,7 +179,7 @@ def run_deploy(job) -> str:
                     log("    " + line)
 
             t1 = time.monotonic()
-            image_id, err = runtime.build(src, f"orbit/{name}:{dep_id}", log,
+            image_id, err = backend.build(src, project, dep_id, log,
                                           should_cancel=lambda: status_of(dep_id) == "cancelled")
             metrics.PHASE.labels("build").observe(time.monotonic() - t1)
             if err == "cancelled":
@@ -202,54 +195,44 @@ def run_deploy(job) -> str:
                 log("[orbit] deployment was cancelled before rollout")
                 return "done"
 
-        # ---- rollout: start new container, gate on health, then switch traffic ----
+        # ---- rollout: start the new version, gate on health, then switch traffic ----
         t2 = time.monotonic()
-        runtime.ensure_network(name)
-        cname = f"orbit-{runtime.env_key(name, env).replace('__', '-')}-d{dep_id}"
-        run_env = {**envs, "PORT": str(project["port"])}
-        log(f"[orbit] starting container {cname} (cpu {project['cpu_limit_milli']}m, mem {project['mem_limit_mb']}MB)")
-        try:
-            container = runtime.run(cname, image_id, name, env, dep_id, run_env,
-                                    project["cpu_limit_milli"], project["mem_limit_mb"])
-        except Exception as e:
-            mark_failed(dep_id, "deploying", "rollout", f"container failed to start: {e}", log)
-            return "done"
         with conn() as c:
-            c.execute("UPDATE deployments SET container_name = %s WHERE id = %s", (cname, dep_id))
-
-        log(f"[orbit] waiting for GET {project['health_path']} on port {project['port']} "
-            f"(timeout {project['rollout_timeout_s']}s); traffic stays on the old version until then")
-        ok, phase, detail = runtime.wait_healthy(container, name, project["port"], project["health_path"],
-                                                 project["rollout_timeout_s"], log)
-        if not ok:
-            rt = redact(runtime.runtime_logs(container), secrets)
-            state = runtime.container_state(cname)
+            previous = c.execute(
+                """SELECT * FROM deployments WHERE project_id = %s AND environment = %s AND status = 'live'
+                   ORDER BY id DESC LIMIT 1""", (project["id"], env)).fetchone()
+        run_env = {**envs, "PORT": str(project["port"])}
+        try:
+            result = backend.rollout(project, dep, image_id, run_env, host, previous, log)
+        except Exception as e:
+            traceback.print_exc()
+            mark_failed(dep_id, "deploying", "rollout", f"{type(e).__name__}: {e}", log)
+            return "done"
+        if not result.ok:
+            rt = redact(result.runtime_log, secrets)
             for line in rt.splitlines()[-40:]:
                 log("  | " + line)
-            archive_logs(dep_id, rt + f"\n[container state] {json.dumps({k: state.get(k) for k in ('Status', 'ExitCode', 'OOMKilled', 'Error')})}")
-            runtime.remove_container(cname)
-            mark_failed(dep_id, "deploying", phase, detail, log)
+            with conn() as c:
+                c.execute("UPDATE deployments SET container_name = %s, evidence = %s WHERE id = %s",
+                          (result.handle, json.dumps(result.evidence), dep_id))
+            archive_logs(dep_id, rt)
+            mark_failed(dep_id, "deploying", result.phase, result.detail, log)
             return "done"
-
-        key = runtime.env_key(name, env)
-        upstream = f"http://{runtime.container_ip(container, name)}:{project['port']}"
-        runtime.write_route(key, host, upstream)
-        if not runtime.wait_route(key, upstream):
-            log("[orbit] warning: router did not confirm the new upstream within 15s")
-        runtime.keep_running(container)
         metrics.PHASE.labels("rollout").observe(time.monotonic() - t2)
 
-        url = f"http://{host}{port_suffix}"
+        url = f"{config.PUBLIC_SCHEME}://{host}{config.PUBLIC_PORT_SUFFIX}"
         with conn() as c:
-            prev = c.execute(
+            c.execute("UPDATE deployments SET container_name = %s WHERE id = %s", (result.handle, dep_id))
+            replaced = c.execute(
                 """UPDATE deployments SET status = 'replaced', finished_at = now()
                    WHERE project_id = %s AND environment = %s AND status = 'live' AND id <> %s
-                   RETURNING container_name""",
+                   RETURNING id, container_name""",
                 (project["id"], env, dep_id)).fetchall()
             states.transition(c, dep_id, "deploying", "live", url=url)
-        for p in prev:
-            if p["container_name"] and p["container_name"] != cname:
-                retire_later(p["container_name"])
+        try:
+            backend.after_live(project, {**dep, "container_name": result.handle}, replaced)
+        except Exception:
+            traceback.print_exc()
         total = time.time() - dep["queued_at"].timestamp()
         metrics.DEPLOYS.labels("live").inc()
         metrics.PUSH_TO_LIVE.labels(dep["trigger"]).observe(total)
@@ -266,14 +249,7 @@ def run_deploy(job) -> str:
 def run_teardown(job) -> str:
     p = job["payload"]
     project, env = p["project"], p.get("environment")
-    for c in runtime.containers_for(project, env):
-        runtime.remove_container(c.name)
-    if env:
-        runtime.remove_route(runtime.env_key(project, env))
-    else:
-        for f in pathlib.Path(config.ROUTES_DIR).glob(f"{project}__*.yml"):
-            f.unlink(missing_ok=True)
-        runtime.remove_network(project)
+    backends.get().teardown(project, env)
     print(f"[worker] teardown {project} {env or '(all)'}")
     return "done"
 

@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS deployments (
   live_at           TIMESTAMPTZ,
   finished_at       TIMESTAMPTZ
 );
+ALTER TABLE deployments ADD COLUMN IF NOT EXISTS evidence JSONB;
 CREATE INDEX IF NOT EXISTS deployments_project ON deployments (project_id, id DESC);
 
 -- The database, not app code, guarantees one active deploy per project+environment.
