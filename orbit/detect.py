@@ -8,6 +8,8 @@ COPY package*.json ./
 RUN {install}
 COPY . .
 {build}ENV NODE_ENV=production
+# numeric uid so Kubernetes' runAsNonRoot can verify it (the image's "node" user)
+USER 1000
 CMD ["npm", "start"]
 """
 
@@ -16,11 +18,14 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
+RUN useradd --uid 10001 --create-home app
+USER 10001
 CMD {cmd}
 """
 
 STATIC = """FROM busybox:1.36
 COPY . /www
+USER 65534
 CMD ["sh", "-c", "httpd -f -v -p ${PORT:-8080} -h /www"]
 """
 
