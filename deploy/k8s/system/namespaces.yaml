@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: orbit-system
+  labels: {orbit.dev/role: system}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: orbit-builds
+  labels: {orbit.dev/role: builds}
