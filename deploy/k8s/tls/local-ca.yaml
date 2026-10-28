@@ -1,0 +1,36 @@
+# Local development TLS: a self-signed root -> CA issuer -> wildcard certificate.
+# Production uses letsencrypt-cloudflare.yaml instead (same Certificate shape, DNS-01).
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: selfsigned}
+spec: {selfSigned: {}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: orbit-local-ca, namespace: cert-manager}
+spec:
+  isCA: true
+  commonName: Orbit Local CA
+  secretName: orbit-local-ca
+  privateKey: {algorithm: ECDSA, size: 256}
+  issuerRef: {name: selfsigned, kind: ClusterIssuer}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: orbit-ca}
+spec: {ca: {secretName: orbit-local-ca}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: orbit-wildcard, namespace: kube-system}
+spec:
+  secretName: orbit-wildcard-tls
+  dnsNames: ["orbit.localhost", "*.orbit.localhost"]
+  issuerRef: {name: orbit-ca, kind: ClusterIssuer}
+---
+# Every IngressRoute with `tls: {}` gets this certificate: one wildcard for all apps and previews.
+apiVersion: traefik.io/v1alpha1
+kind: TLSStore
+metadata: {name: default, namespace: kube-system}
+spec:
+  defaultCertificate: {secretName: orbit-wildcard-tls}
