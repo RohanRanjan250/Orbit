@@ -1,0 +1,34 @@
+# The worker is Orbit's controller: it manages app namespaces and their objects. Nothing else in the
+# cluster gets a service-account token (app pods set automountServiceAccountToken: false).
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: orbit-worker, namespace: orbit-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: orbit-worker}
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list, create, patch, delete]
+  - apiGroups: [""]
+    resources: [services, secrets, resourcequotas, limitranges]
+    verbs: [get, list, create, patch, update, delete]
+  - apiGroups: [""]
+    resources: [pods, pods/log, events]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch, create, patch, update, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, create, patch, update, delete]
+  - apiGroups: [traefik.io]
+    resources: [ingressroutes]
+    verbs: [get, list, create, patch, update, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: orbit-worker}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: orbit-worker}
+subjects: [{kind: ServiceAccount, name: orbit-worker, namespace: orbit-system}]

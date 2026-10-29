@@ -1,0 +1,31 @@
+# Postgres and Redis: only the API and the workers.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: data-from-orbit-only, namespace: orbit-system}
+spec:
+  podSelector: {matchExpressions: [{key: app, operator: In, values: [postgres, redis]}]}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchExpressions: [{key: app, operator: In, values: [orbit-api, orbit-worker]}]}}]
+---
+# The registry has no ingress policy on purpose: nodes pull through a localhost NodePort (source IP is
+# the node's bridge address), and app pods can't reach it anyway because their egress excludes 10.0.0.0/8.
+---
+# BuildKit runs untrusted Dockerfiles: only the worker may talk to it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: buildkitd-from-worker-only, namespace: orbit-builds}
+spec:
+  podSelector: {matchLabels: {app: buildkitd}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: orbit-system}}
+          podSelector: {matchLabels: {app: orbit-worker}}
+      ports: [{port: 1234}]
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}, podSelector: {matchLabels: {k8s-app: kube-dns}}}]
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: orbit-system}}, podSelector: {matchLabels: {app: registry}}}]
+      ports: [{port: 5000}]
+    - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]}}]
