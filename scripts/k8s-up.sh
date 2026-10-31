@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Bring up Orbit on Kubernetes.
+#   Local (k3d):   scripts/k8s-up.sh local
+#   Existing k3s:  scripts/k8s-up.sh server   (run on the server; uses the current kubeconfig)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+MODE=${1:-local}
+K=kubectl
+[ -f .env ] || { echo "missing .env (copy .env.example)"; exit 1; }
+set -a; . ./.env; set +a
+
+if [ "$MODE" = local ]; then
+  k3d cluster list orbit >/dev/null 2>&1 || k3d cluster create --config deploy/k3d/cluster.yaml
+  export ORBIT_DOMAIN=${ORBIT_K8S_DOMAIN:-orbit.localhost} ORBIT_PUBLIC_SCHEME=https ORBIT_ROUTE_TLS=true
+else
+  K="k3s kubectl"
+  export ORBIT_PUBLIC_SCHEME=${ORBIT_PUBLIC_SCHEME:-https} ORBIT_ROUTE_TLS=false
+fi
+: "${ORBIT_DOMAIN:?set ORBIT_DOMAIN}"
+render() { python3 -c 'import os,sys,re;print(re.sub(r"\$\{(\w+)\}",lambda m:os.environ[m.group(1)],sys.stdin.read()))'; }
+
+echo "==> namespaces, registry, rootless BuildKit"
+$K apply -f deploy/k8s/system/namespaces.yaml -f deploy/k8s/system/registry.yaml -f deploy/k8s/builds/buildkitd.yaml
+
+if [ "$MODE" = local ]; then
+  echo "==> cert-manager + local CA wildcard for *.${ORBIT_DOMAIN}"
+  helm repo add jetstack https://charts.jetstack.io >/dev/null 2>&1 || true
+  helm upgrade --install cert-manager jetstack/cert-manager -n cert-manager --create-namespace \
+    --set crds.enabled=true --wait --timeout 5m >/dev/null
+  $K apply -f deploy/k8s/tls/local-ca.yaml
+fi
+
+echo "==> image"
+TAG=$(git rev-parse --short HEAD 2>/dev/null || echo dev)$( [ -n "$(git status --porcelain 2>/dev/null)" ] && echo -dirty)
+export ORBIT_IMAGE=orbit:$TAG
+docker build -q -t "$ORBIT_IMAGE" . >/dev/null
+if [ "$MODE" = local ]; then k3d image import "$ORBIT_IMAGE" -c orbit >/dev/null
+else docker save "$ORBIT_IMAGE" | k3s ctr -n k8s.io images import - >/dev/null; fi
+
+echo "==> secrets"
+PGPASS=$($K -n orbit-system get secret orbit-env -o jsonpath='{.data.POSTGRES_PASSWORD}' 2>/dev/null | base64 -d || true)
+PGPASS=${PGPASS:-$(openssl rand -hex 16)}
+$K -n orbit-system create secret generic orbit-env --dry-run=client -o yaml \
+  --from-literal=POSTGRES_PASSWORD="$PGPASS" \
+  --from-literal=DATABASE_URL="postgresql://orbit:${PGPASS}@postgres.orbit-system.svc.cluster.local:5432/orbit" \
+  --from-literal=ORBIT_API_TOKEN="$ORBIT_API_TOKEN" \
+  --from-literal=ORBIT_SECRET_KEY="$ORBIT_SECRET_KEY" \
+  --from-literal=GITHUB_WEBHOOK_SECRET="$GITHUB_WEBHOOK_SECRET" \
+  --from-literal=ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
+  --from-literal=GITHUB_CLIENT_ID="${GITHUB_CLIENT_ID:-}" \
+  --from-literal=GITHUB_CLIENT_SECRET="${GITHUB_CLIENT_SECRET:-}" \
+  --from-literal=GITHUB_APP_ID="${GITHUB_APP_ID:-}" \
+  --from-literal=GITHUB_APP_SLUG="${GITHUB_APP_SLUG:-}" \
+  --from-literal=GITHUB_APP_PRIVATE_KEY="$( [ -n "${GITHUB_APP_PRIVATE_KEY_FILE:-}" ] && cat "$GITHUB_APP_PRIVATE_KEY_FILE" || true)" \
+  --from-literal=ORBIT_ALLOWED_USERS="${ORBIT_ALLOWED_USERS:-}" \
+  --from-literal=ORBIT_DEV_LOGIN="${ORBIT_DEV_LOGIN:-}" \
+  | $K apply -f - >/dev/null
+
+echo "==> control plane"
+$K apply -f deploy/k8s/system/data.yaml -f deploy/k8s/system/rbac.yaml -f deploy/k8s/system/netpol.yaml
+render < deploy/k8s/system/orbit.yaml | $K apply -f -
+$K -n orbit-system rollout status statefulset/postgres --timeout=180s
+$K -n orbit-system rollout status deploy/api --timeout=180s
+$K -n orbit-system rollout status deploy/worker --timeout=180s
+$K -n orbit-builds rollout status deploy/buildkitd --timeout=180s
+echo "Orbit is up: ${ORBIT_PUBLIC_SCHEME}://${ORBIT_DOMAIN}"
