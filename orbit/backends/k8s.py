@@ -276,17 +276,23 @@ class K8sBackend(Backend):
         return None
 
     def _undo(self, project, dep, previous, new_secret, log) -> None:
+        """Like `kubectl rollout undo`: put back the exact pod template of the previous live ReplicaSet,
+        so a settings change (port, probe path, limits) that broke the deploy is undone too."""
         ns, en = ns_name(project["name"]), env_name(dep["environment"])
-        if previous and previous.get("image_id") and previous.get("container_name"):
-            prev_secret = f"{en}-env-d{previous['id']}"
-            log(f"[orbit] putting {en} back to deployment #{previous['id']} (it never stopped serving)")
-            deployment, _, _ = self._objects(project, previous, previous["image_id"], {}, "", prev_secret)
+        template = None
+        if previous:
+            rs = self.apps.list_namespaced_replica_set(ns, label_selector=f"orbit.dev/deployment={previous['id']}").items
+            if rs:
+                template = self.api.sanitize_for_serialization(rs[0].spec.template)
+                template["metadata"]["labels"].pop("pod-template-hash", None)
+        if template:
+            log(f"[orbit] restoring {en} to deployment #{previous['id']}'s pod template (it never stopped serving)")
             try:
-                self.apply(deployment)
+                self.apps.patch_namespaced_deployment(en, ns, {"spec": {"template": template}})
             except ApiException as e:
-                log(f"[orbit] warning: could not restore previous spec: {e.reason}")
+                log(f"[orbit] warning: could not restore the previous template: {e.reason}")
         else:
-            log(f"[orbit] first deploy of {en} failed; removing it")
+            log(f"[orbit] no earlier live version of {en}; removing it")
             self.delete("apps/v1", "Deployment", en, ns)
             self.delete("v1", "Service", en, ns)
             self.delete("traefik.io/v1alpha1", "IngressRoute", en, ns)

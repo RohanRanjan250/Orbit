@@ -31,9 +31,11 @@ if [ "$MODE" = local ]; then
 fi
 
 echo "==> image"
-TAG=$(git rev-parse --short HEAD 2>/dev/null || echo dev)$( [ -n "$(git status --porcelain 2>/dev/null)" ] && echo -dirty)
-export ORBIT_IMAGE=orbit:$TAG
-docker build -q -t "$ORBIT_IMAGE" . >/dev/null
+# Tag by image content, so any code change gives a new tag and a real rollout.
+IID=$(docker build -q .)
+export ORBIT_IMAGE=orbit:${IID#sha256:}
+export ORBIT_IMAGE=${ORBIT_IMAGE:0:18}
+docker tag "$IID" "$ORBIT_IMAGE"
 if [ "$MODE" = local ]; then k3d image import "$ORBIT_IMAGE" -c orbit >/dev/null
 else docker save "$ORBIT_IMAGE" | k3s ctr -n k8s.io images import - >/dev/null; fi
 
