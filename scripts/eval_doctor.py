@@ -17,6 +17,9 @@ import httpx
 API = os.environ.get("ORBIT_API", "http://localhost:8000/api/v1")
 H = {"Authorization": f"Bearer {os.environ['ORBIT_API_TOKEN']}"}
 LABELS = json.loads(pathlib.Path("eval/labels.json").read_text())
+CASES_DIR = os.environ.get("ORBIT_EVAL_DIR", "/eval-cases")          # compose: /eval-cases, k8s: /app/eval/cases
+RESULTS = pathlib.Path(os.environ.get("ORBIT_RESULTS_DIR", "results"))
+ONLY = [c for c in os.environ.get("ORBIT_EVAL_ONLY", "").split(",") if c]
 WAIT_LLM = bool(os.environ.get("ANTHROPIC_API_KEY"))
 PRICES = {"claude-opus-5-5": (4.0, 20.0)}
 
@@ -29,7 +32,7 @@ def run_case(name: str, spec: dict) -> dict:
             c.delete(f"/projects/{p['id']}")
             time.sleep(1)
     p = c.post("/projects", json={
-        "name": pname, "repo_url": f"dir:/eval-cases/{name}",
+        "name": pname, "repo_url": f"dir:{CASES_DIR}/{name}",
         "health_path": spec.get("health_path", "/"), "mem_limit_mb": spec.get("mem_limit_mb", 256),
         "rollout_timeout_s": 20,
     }).raise_for_status().json()
@@ -43,10 +46,11 @@ def run_case(name: str, spec: dict) -> dict:
     out = {"case": name, "label": spec["category"], "status": d["status"], "failure_phase": d.get("failure_phase")}
     if d["status"] != "failed":
         return out
+    # The rule row lands immediately; the LLM row a few seconds later (or never, if the call fails).
     need = 2 if WAIT_LLM else 1
-    for _ in range(120):
+    for i in range(int(os.environ.get("ORBIT_LLM_WAIT_S", "90"))):
         rows = c.get(f"/deployments/{dep['id']}/diagnosis").json()
-        if len(rows) >= need:
+        if len(rows) >= need or (rows and i >= 5 and not WAIT_LLM):
             break
         time.sleep(1)
     for r in rows:
@@ -77,16 +81,17 @@ def summarize(results: list[dict], source: str) -> dict | None:
 
 
 def main():
+    cases = {k: v for k, v in LABELS.items() if not ONLY or k in ONLY}
     with ThreadPoolExecutor(max_workers=4) as ex:
-        results = list(ex.map(lambda kv: run_case(*kv), LABELS.items()))
+        results = list(ex.map(lambda kv: run_case(*kv), cases.items()))
     for r in results:
         rules = r.get("rules", {}).get("category", "-")
         llm = r.get("llm", {}).get("category", "-")
         print(f"{r['case']:28} label={r['label']:24} rules={rules:24} llm={llm}")
     report = {"cases": len(results), "deploys_that_did_not_fail": [r["case"] for r in results if r["status"] != "failed"],
               "rules": summarize(results, "rules"), "llm": summarize(results, "llm"), "results": results}
-    out = pathlib.Path("results"); out.mkdir(exist_ok=True)
-    (out / "eval.json").write_text(json.dumps(report, indent=2) + "\n")
+    RESULTS.mkdir(exist_ok=True)
+    (RESULTS / os.environ.get("ORBIT_RESULTS_FILE", "eval.json")).write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps({k: report[k] for k in ("cases", "rules", "llm", "deploys_that_did_not_fail")}, indent=2))
 
 

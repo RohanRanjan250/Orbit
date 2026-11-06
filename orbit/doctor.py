@@ -59,6 +59,7 @@ def gather(deployment_id: int) -> dict:
             "cpu_limit_milli": p["cpu_limit_milli"], "mem_limit_mb": p["mem_limit_mb"],
             "env_var_names": sorted(e["key"] for e in envs),  # names only, never values
         },
+        "runtime_state": d.get("evidence") or {},   # container/pod state and Kubernetes events at failure time
         "build_log_tail": redact("\n".join(lines[-200:]), secrets),
         "runtime_log_tail": redact("\n".join(runtime_log.splitlines()[-100:]), secrets),
     }
@@ -73,7 +74,7 @@ def rules(ev: dict) -> Diagnosis:
     def d(cat, summary, evidence, fix, conf):
         return Diagnosis(category=cat, summary=summary, evidence=evidence, suggested_fix=fix, confidence=conf)
 
-    if '"OOMKilled": true' in rt or "OOMKilled" in detail:
+    if '"OOMKilled": true' in rt or "OOMKilled" in detail or "OOMKilled" in json.dumps(ev.get("runtime_state", {})):
         return d("oom_killed", "The container was killed for exceeding its memory limit.", [detail],
                  f"Raise the memory limit above {ev['project_config']['mem_limit_mb']}MB or reduce memory use.", 0.95)
     if phase == "build":
