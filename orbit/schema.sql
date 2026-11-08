@@ -97,3 +97,43 @@ CREATE TABLE IF NOT EXISTS diagnoses (
   user_feedback TEXT,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Users, sessions and personal API tokens (multi-tenant control plane)
+CREATE TABLE IF NOT EXISTS users (
+  id           BIGSERIAL PRIMARY KEY,
+  github_id    BIGINT UNIQUE,
+  login        TEXT NOT NULL UNIQUE,
+  avatar_url   TEXT,
+  is_admin     BOOLEAN NOT NULL DEFAULT false,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO users (login, is_admin) VALUES ('admin', true) ON CONFLICT (login) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id_hash     TEXT PRIMARY KEY,                      -- sha256 of the cookie value; the raw value is never stored
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS api_tokens (
+  id           BIGSERIAL PRIMARY KEY,
+  user_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name         TEXT NOT NULL,
+  token_hash   TEXT NOT NULL UNIQUE,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_used_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS github_installations (
+  installation_id BIGINT PRIMARY KEY,
+  account_login   TEXT NOT NULL,
+  owner_user_id   BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS owner_id BIGINT REFERENCES users(id);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS installation_id BIGINT;
+UPDATE projects SET owner_id = (SELECT id FROM users WHERE login = 'admin') WHERE owner_id IS NULL;
+CREATE INDEX IF NOT EXISTS projects_owner ON projects (owner_id);
+CREATE INDEX IF NOT EXISTS projects_repo ON projects (repo_full_name);
