@@ -73,8 +73,14 @@ def clone(project, dep, dest: pathlib.Path, log) -> tuple[str, str]:
         log(f"[orbit] copied {src} (content sha {sha[:12]})")
         return sha, f"local source {src.name}"
 
+    extra = []
+    if project.get("installation_id"):
+        from . import github
+        # Private repos: a 1-hour installation token, sent as a header so it never appears in URLs or logs.
+        extra = ["-c", f"http.extraHeader={github.git_auth_header(project['installation_id'])}"]
+
     def git(*args):
-        res = subprocess.run(["git", "-C", str(dest), *args], capture_output=True, text=True, timeout=120)
+        res = subprocess.run(["git", *extra, "-C", str(dest), *args], capture_output=True, text=True, timeout=120)
         for line in (res.stdout + res.stderr).splitlines():
             log(line)
         if res.returncode != 0:
@@ -134,6 +140,20 @@ def run_deploy(job) -> str:
         return "requeued"
 
     metrics.QUEUE_WAIT.observe(time.time() - dep["queued_at"].timestamp())
+
+    # A late or out-of-order push: if the branch has moved on, don't deploy an older commit over a newer one.
+    if dep["trigger"] == "push" and project.get("installation_id") and dep["commit_sha"]:
+        try:
+            from . import github
+            head = github.branch_head(project["installation_id"], project["repo_full_name"], dep["branch"])
+        except Exception:
+            head = None
+        if head and head != dep["commit_sha"]:
+            logs.append(dep_id, f"[orbit] {dep['branch']} is now at {head[:7]}; skipping stale commit {dep['commit_sha'][:7]}")
+            with conn() as c:
+                c.execute("UPDATE deployments SET status = 'superseded', finished_at = now() WHERE id = %s", (dep_id,))
+            logs.close(dep_id, "superseded")
+            return "done"
     name, env = project["name"], dep["environment"]
     host = hostname_for(name, env)
     backend = backends.get()
