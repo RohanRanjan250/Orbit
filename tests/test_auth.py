@@ -1,0 +1,97 @@
+"""Multi-tenancy: users only see their own projects; tokens and sessions are hashed; installs link to users."""
+import hashlib
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.test_api import H, signed
+
+
+@pytest.fixture
+def api(clean, monkeypatch):
+    from orbit import api as api_mod, config
+    monkeypatch.setattr(config, "API_TOKEN", "test-token")
+    monkeypatch.setattr(config, "WEBHOOK_SECRET", "whsec")
+    monkeypatch.setattr(config, "SECRET_KEY", "Zm9yLXRlc3RzLW9ubHktMzItYnl0ZXMtbG9uZy0xMjM=")
+    monkeypatch.setattr(config, "COOKIE_SECURE", False)
+    with clean.pool().connection() as c:
+        c.execute("DELETE FROM users WHERE login <> 'admin'")
+        c.execute("TRUNCATE sessions, api_tokens, github_installations")
+    return TestClient(api_mod.app)
+
+
+def make_user(db, login: str) -> tuple[int, str]:
+    from orbit.auth import create_api_token
+    with db.pool().connection() as c:
+        uid = c.execute("INSERT INTO users (login, github_id) VALUES (%s, %s) RETURNING id",
+                        (login, abs(hash(login)) % 10**9)).fetchone()["id"]
+    return uid, create_api_token(uid, "test")
+
+
+def test_users_only_see_their_own_projects(api, clean):
+    _, alice = make_user(clean, "alice")
+    _, bob = make_user(clean, "bob")
+    A, B = {"Authorization": f"Bearer {alice}"}, {"Authorization": f"Bearer {bob}"}
+    r = api.post("/api/v1/projects", headers=A, json={"name": "alice-app", "repo_url": "https://github.com/a/b.git"})
+    assert r.status_code == 201
+    pid = r.json()["id"]
+    assert [p["name"] for p in api.get("/api/v1/projects", headers=A).json()] == ["alice-app"]
+    assert api.get("/api/v1/projects", headers=B).json() == []
+    for method, path in [("get", f"/api/v1/projects/{pid}"), ("delete", f"/api/v1/projects/{pid}"),
+                         ("get", f"/api/v1/projects/{pid}/env"), ("post", f"/api/v1/projects/{pid}/deployments")]:
+        assert getattr(api, method)(path, headers=B).status_code == 404  # not even "forbidden": invisible
+    dep = api.post(f"/api/v1/projects/{pid}/deployments", headers=A, json={}).json()
+    assert api.get(f"/api/v1/deployments/{dep['id']}", headers=B).status_code == 404
+    assert api.get(f"/api/v1/deployments/{dep['id']}/logs", headers=B).status_code == 404
+
+
+def test_non_admins_cannot_use_local_dir_sources(api, clean):
+    _, alice = make_user(clean, "alice")
+    r = api.post("/api/v1/projects", headers={"Authorization": f"Bearer {alice}"},
+                 json={"name": "sneaky", "repo_url": "dir:/etc"})
+    assert r.status_code == 422
+
+
+def test_api_tokens_are_hashed_and_revocable(api, clean):
+    created = api.post("/api/v1/tokens", headers=H, json={"name": "ci"}).json()
+    raw = created["token"]
+    assert raw.startswith("orb_")
+    with clean.pool().connection() as c:
+        row = c.execute("SELECT token_hash FROM api_tokens WHERE name = 'ci'").fetchone()
+    assert row["token_hash"] == hashlib.sha256(raw.encode()).hexdigest() and raw not in row["token_hash"]
+    assert api.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {raw}"}).json()["login"] == "admin"
+    tid = api.get("/api/v1/tokens", headers=H).json()[0]["id"]
+    api.delete(f"/api/v1/tokens/{tid}", headers=H)
+    assert api.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {raw}"}).status_code == 401
+
+
+def test_dev_login_session_cookie(api, monkeypatch):
+    from orbit import config
+    assert api.post("/api/v1/auth/dev-login").status_code == 404  # off by default
+    monkeypatch.setattr(config, "DEV_LOGIN", True)
+    r = api.post("/api/v1/auth/dev-login")
+    assert r.status_code == 204 and "httponly" in r.headers["set-cookie"].lower()
+    assert api.get("/api/v1/auth/me").json()["login"] == "admin"  # cookie jar carries the session
+    api.post("/api/v1/auth/logout")
+    assert api.get("/api/v1/auth/me").status_code == 401
+
+
+def test_oauth_callback_rejects_bad_state(api):
+    assert api.get("/api/v1/auth/github/callback?code=x&state=y").status_code == 400
+
+
+def test_installation_webhook_links_to_user(api, clean):
+    uid, _ = make_user(clean, "carol")
+    body, headers = signed({"action": "created", "installation": {"id": 777, "account": {"login": "carol"}},
+                            "sender": {"login": "carol"}}, event="installation")
+    assert api.post("/api/v1/webhooks/github", content=body, headers=headers).status_code == 202
+    with clean.pool().connection() as c:
+        row = c.execute("SELECT * FROM github_installations WHERE installation_id = 777").fetchone()
+    assert row["owner_user_id"] == uid
+
+
+def test_write_rate_limit(api, monkeypatch):
+    from orbit import ratelimit
+    monkeypatch.setitem(ratelimit.LIMITS, "write", (3, 60))
+    codes = [api.post("/api/v1/tokens", headers=H, json={"name": f"t{i}"}).status_code for i in range(5)]
+    assert codes[:3] == [201, 201, 201] and codes[3:] == [429, 429]

@@ -39,6 +39,8 @@ def database():
 
 @pytest.fixture
 def clean(database):
+    from orbit import logs
+    logs.r().flushdb()  # test Redis DB 15: log streams and rate-limit counters
     with database.pool().connection() as c:
         c.execute("TRUNCATE projects, deployments, build_jobs, webhook_deliveries, job_runs, diagnoses, "
                   "deployment_logs, env_vars RESTART IDENTITY CASCADE")

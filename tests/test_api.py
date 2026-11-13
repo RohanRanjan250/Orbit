@@ -31,6 +31,8 @@ def push(sha, branch="main"):
 
 
 def test_auth_required(api):
+    from orbit import logs
+    logs.r().flushdb()  # rate-limit counters from earlier tests
     assert api.get("/api/v1/projects").status_code == 401
     assert api.get("/api/v1/projects", headers={"Authorization": "Bearer nope"}).status_code == 401
 
@@ -39,6 +41,7 @@ def test_project_validation(api):
     bad = api.post("/api/v1/projects", headers=H, json={"name": "Bad_Name", "repo_url": "dir:/x"})
     assert bad.status_code == 422
     ok = api.post("/api/v1/projects", headers=H, json={"name": "demo", "repo_url": "dir:/samples/x"})
+    assert api.post("/api/v1/projects", headers=H, json={"name": "big", "repo_url": "dir:/x", "mem_limit_mb": 99999}).status_code == 422
     assert ok.status_code == 201
     esc = api.post("/api/v1/projects", headers=H, json={"name": "x2", "repo_url": "dir:/x", "root_dir": "../etc"})
     assert esc.status_code == 422
