@@ -137,3 +137,5 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS installation_id BIGINT;
 UPDATE projects SET owner_id = (SELECT id FROM users WHERE login = 'admin') WHERE owner_id IS NULL;
 CREATE INDEX IF NOT EXISTS projects_owner ON projects (owner_id);
 CREATE INDEX IF NOT EXISTS projects_repo ON projects (repo_full_name);
+
+ALTER TABLE diagnoses ADD COLUMN IF NOT EXISTS tool_calls INT;
