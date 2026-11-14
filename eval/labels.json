@@ -1,22 +1,99 @@
 {
-  "wrong-port-node":            {"category": "wrong_port"},
-  "wrong-port-python":          {"category": "wrong_port"},
-  "missing-dep-node":           {"category": "missing_dependency"},
-  "missing-dep-python-build":   {"category": "missing_dependency"},
-  "missing-dep-python-runtime": {"category": "missing_dependency"},
-  "build-fail-node":            {"category": "build_command_failed"},
-  "build-fail-docker":          {"category": "build_command_failed"},
-  "missing-env-node":           {"category": "missing_env_var"},
-  "missing-env-python":         {"category": "missing_env_var"},
-  "oom-node":                   {"category": "oom_killed", "mem_limit_mb": 128},
-  "oom-python":                 {"category": "oom_killed", "mem_limit_mb": 128},
-  "crash-node":                 {"category": "crash_on_start"},
-  "crash-python":               {"category": "crash_on_start"},
-  "health-node":                {"category": "healthcheck_path_wrong", "health_path": "/health"},
-  "health-python":              {"category": "healthcheck_path_wrong", "health_path": "/healthz"},
-  "dockerfile-typo":            {"category": "dockerfile_syntax"},
-  "dockerfile-copy":            {"category": "dockerfile_syntax"},
-  "lockfile-node":              {"category": "lockfile_mismatch"},
-  "slow-start":                 {"category": "timeout"},
-  "bad-base-image":             {"category": "image_pull_error"}
+  "wrong-port-node": {
+    "category": "wrong_port"
+  },
+  "wrong-port-python": {
+    "category": "wrong_port"
+  },
+  "missing-dep-node": {
+    "category": "missing_dependency"
+  },
+  "missing-dep-python-build": {
+    "category": "missing_dependency"
+  },
+  "missing-dep-python-runtime": {
+    "category": "missing_dependency"
+  },
+  "build-fail-node": {
+    "category": "build_command_failed"
+  },
+  "build-fail-docker": {
+    "category": "build_command_failed"
+  },
+  "missing-env-node": {
+    "category": "missing_env_var"
+  },
+  "missing-env-python": {
+    "category": "missing_env_var"
+  },
+  "oom-node": {
+    "category": "oom_killed",
+    "mem_limit_mb": 128
+  },
+  "oom-python": {
+    "category": "oom_killed",
+    "mem_limit_mb": 128
+  },
+  "crash-node": {
+    "category": "crash_on_start"
+  },
+  "crash-python": {
+    "category": "crash_on_start"
+  },
+  "health-node": {
+    "category": "healthcheck_path_wrong",
+    "health_path": "/health"
+  },
+  "health-python": {
+    "category": "healthcheck_path_wrong",
+    "health_path": "/healthz"
+  },
+  "dockerfile-typo": {
+    "category": "dockerfile_syntax"
+  },
+  "dockerfile-copy": {
+    "category": "dockerfile_syntax"
+  },
+  "lockfile-node": {
+    "category": "lockfile_mismatch"
+  },
+  "slow-start": {
+    "category": "timeout"
+  },
+  "bad-base-image": {
+    "category": "image_pull_error"
+  },
+  "wrong-port-procfile": {
+    "category": "wrong_port"
+  },
+  "missing-env-none": {
+    "category": "missing_env_var"
+  },
+  "health-static": {
+    "category": "healthcheck_path_wrong",
+    "health_path": "/health"
+  },
+  "oom-docker": {
+    "category": "oom_killed",
+    "mem_limit_mb": 128
+  },
+  "build-fail-collectstatic": {
+    "category": "build_command_failed"
+  },
+  "dockerfile-healthcheck": {
+    "category": "dockerfile_syntax"
+  },
+  "lockfile-version": {
+    "category": "lockfile_mismatch"
+  },
+  "slow-model": {
+    "category": "timeout"
+  },
+  "private-base-image": {
+    "category": "image_pull_error"
+  },
+  "runs-as-root": {
+    "category": "runs_as_root",
+    "k8s_only": true
+  }
 }

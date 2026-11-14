@@ -20,6 +20,7 @@ LABELS = json.loads(pathlib.Path("eval/labels.json").read_text())
 CASES_DIR = os.environ.get("ORBIT_EVAL_DIR", "/eval-cases")          # compose: /eval-cases, k8s: /app/eval/cases
 RESULTS = pathlib.Path(os.environ.get("ORBIT_RESULTS_DIR", "results"))
 ONLY = [c for c in os.environ.get("ORBIT_EVAL_ONLY", "").split(",") if c]
+RUNTIME = os.environ.get("ORBIT_EVAL_RUNTIME", "docker")                # some cases only fail under k8s policy
 WAIT_LLM = bool(os.environ.get("ANTHROPIC_API_KEY"))
 PRICES = {"claude-opus-5-5": (4.0, 20.0)}
 
@@ -81,14 +82,15 @@ def summarize(results: list[dict], source: str) -> dict | None:
 
 
 def main():
-    cases = {k: v for k, v in LABELS.items() if not ONLY or k in ONLY}
+    cases = {k: v for k, v in LABELS.items()
+             if (not ONLY or k in ONLY) and (RUNTIME == "k8s" or not v.get("k8s_only"))}
     with ThreadPoolExecutor(max_workers=4) as ex:
         results = list(ex.map(lambda kv: run_case(*kv), cases.items()))
     for r in results:
         rules = r.get("rules", {}).get("category", "-")
         llm = r.get("llm", {}).get("category", "-")
         print(f"{r['case']:28} label={r['label']:24} rules={rules:24} llm={llm}")
-    report = {"cases": len(results), "deploys_that_did_not_fail": [r["case"] for r in results if r["status"] != "failed"],
+    report = {"runtime": RUNTIME, "cases": len(results), "deploys_that_did_not_fail": [r["case"] for r in results if r["status"] != "failed"],
               "rules": summarize(results, "rules"), "llm": summarize(results, "llm"), "results": results}
     RESULTS.mkdir(exist_ok=True)
     (RESULTS / os.environ.get("ORBIT_RESULTS_FILE", "eval.json")).write_text(json.dumps(report, indent=2) + "\n")
