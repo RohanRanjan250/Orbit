@@ -32,7 +32,13 @@ fi
 
 echo "==> image"
 # Tag by image content, so any code change gives a new tag and a real rollout.
-IID=$(docker build -q .)
+# ORBIT_BUILDER names a buildx builder (on a shared server: one pinned to a single CPU).
+if [ -n "${ORBIT_BUILDER:-}" ]; then
+  docker buildx build --builder "$ORBIT_BUILDER" --load --iidfile /tmp/orbit.iid . >/dev/null
+else
+  docker build --iidfile /tmp/orbit.iid . >/dev/null
+fi
+IID=$(cat /tmp/orbit.iid)
 export ORBIT_IMAGE=orbit:${IID#sha256:}
 export ORBIT_IMAGE=${ORBIT_IMAGE:0:18}
 docker tag "$IID" "$ORBIT_IMAGE"

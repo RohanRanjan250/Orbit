@@ -101,3 +101,9 @@ def test_cancel_queued(api, project):
     dep = api.post(f"/api/v1/projects/{project['id']}/deployments", headers=H, json={}).json()
     assert api.post(f"/api/v1/deployments/{dep['id']}/cancel", headers=H).json()["status"] == "cancelled"
     assert api.post(f"/api/v1/deployments/{dep['id']}/cancel", headers=H).status_code == 409
+
+
+def test_reserved_project_names(api):
+    for name in ("www", "grafana", "a--b"):
+        r = api.post("/api/v1/projects", headers=H, json={"name": name, "repo_url": "https://example.com/x.git"})
+        assert r.status_code == 422, name

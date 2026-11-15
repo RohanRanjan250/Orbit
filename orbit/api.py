@@ -157,6 +157,12 @@ def github_repos(user: User = Depends(current_user)):
 
 # --- projects ------------------------------------------------------------------------------
 
+# Project names become subdomains of ORBIT_DOMAIN; keep the platform's own hosts, and the
+# "<branch>--<project>" preview pattern, out of reach.
+RESERVED_NAMES = {"www", "api", "app", "admin", "dashboard", "auth", "login", "static", "status",
+                  "grafana", "prometheus", "metrics", "registry", "mail", "smtp", "ns1", "ns2"}
+
+
 class ProjectIn(BaseModel):
     name: str
     repo_url: str | None = Field(default=None, description="https git URL, or dir:/path for a local source")
@@ -210,6 +216,8 @@ def list_projects(user: User = Depends(current_user)):
 def create_project(body: ProjectIn, user: User = Depends(writes)):
     if not NAME_RE.match(body.name):
         raise HTTPException(422, "name must be a lowercase DNS label (a-z, 0-9, -), max 32 chars")
+    if body.name in RESERVED_NAMES or "--" in body.name:
+        raise HTTPException(422, "that name is reserved")
     if body.installation_id:
         with conn() as c:
             inst = c.execute("SELECT 1 FROM github_installations WHERE installation_id = %s AND owner_user_id = %s",
