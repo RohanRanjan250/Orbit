@@ -7,12 +7,14 @@ cd "$(dirname "$0")"
   echo "missing /etc/ssl/ownorbit/origin.pem or origin.key"; exit 1; }
 chmod 600 /etc/ssl/ownorbit/origin.key
 
-snip=/etc/nginx/snippets/ownorbit-cloudflare-only.conf
+snip=/etc/nginx/snippets/ownorbit-cloudflare-ranges.conf
 tmp=$(mktemp)
-{ for u in https://www.cloudflare.com/ips-v4 https://www.cloudflare.com/ips-v6; do
-    curl -fsS "$u" | sed -E '/^\s*$/d; s/^(.*)$/allow \1;/'; echo; done; echo "deny all;"; } > "$tmp"
-grep -c '^allow ' "$tmp" | grep -qv '^0$' || { echo "could not fetch Cloudflare ranges"; exit 1; }
+for u in https://www.cloudflare.com/ips-v4 https://www.cloudflare.com/ips-v6; do
+  curl -fsS "$u" | sed -E '/^[[:space:]]*$/d; s/^(.*)$/\1 1;/'; echo
+done | sed '/^$/d' > "$tmp"
+[ "$(wc -l < "$tmp")" -gt 10 ] || { echo "could not fetch Cloudflare ranges"; exit 1; }
 install -m 644 "$tmp" "$snip"; rm -f "$tmp"
+rm -f /etc/nginx/snippets/ownorbit-cloudflare-only.conf   # older allow/deny form
 
 install -m 644 nginx-ownorbit.conf /etc/nginx/sites-available/ownorbit
 ln -sfn /etc/nginx/sites-available/ownorbit /etc/nginx/sites-enabled/ownorbit
