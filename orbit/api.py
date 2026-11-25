@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from . import appmetrics, config, db, github, jobqueue, logs, metrics, ratelimit, states
 from .auth import SESSION_COOKIE, User, create_api_token, create_session, current_user, end_session, set_session_cookie
+from .auth import resolve_token as auth_resolve_token
 from .doctor import cost_usd
 from .util import NAME_RE, encrypt, environment_for, verify_github_signature
 
@@ -95,6 +96,22 @@ def dev_login(request: Request):
         uid = c.execute("SELECT id FROM users WHERE login = 'admin'").fetchone()["id"]
     resp = Response(status_code=204)
     set_session_cookie(resp, create_session(uid))
+    return resp
+
+
+class TokenLogin(BaseModel):
+    token: str = Field(min_length=8, max_length=200)
+
+
+@app.post("/api/v1/auth/token-login")
+def token_login(body: TokenLogin, request: Request):
+    """Trade an API token for a session cookie, so the browser never keeps the token itself."""
+    ratelimit.check(request, "auth")
+    user = auth_resolve_token(body.token)
+    if not user:
+        raise HTTPException(401, "invalid token")
+    resp = Response(status_code=204)
+    set_session_cookie(resp, create_session(user.id))
     return resp
 
 
@@ -545,4 +562,4 @@ def prom():
 
 @app.get("/")
 def dashboard():
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})

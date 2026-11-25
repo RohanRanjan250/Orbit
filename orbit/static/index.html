@@ -4,166 +4,693 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orbit</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cellipse cx='16' cy='16' rx='13' ry='6' fill='none' stroke='%237c8cff' stroke-width='2.5' transform='rotate(-25 16 16)'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='%23e7eaf0'/%3E%3C/svg%3E">
 <style>
-  :root { --bg:#0e1116; --panel:#161b22; --line:#262d36; --text:#e6edf3; --muted:#8b949e;
-          --ok:#3fb950; --bad:#f85149; --warn:#d29922; --info:#58a6ff; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
-  header { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); }
-  header h1 { font-size:16px; margin:0; letter-spacing:.3px; }
+  :root {
+    --bg:#0b0d12; --panel:#12151c; --panel2:#171b24; --line:#222835; --line2:#2c3343;
+    --text:#e7eaf0; --muted:#8a93a6; --faint:#5d6578;
+    --accent:#7c8cff; --accent2:#5d6dfa;
+    --ok:#3ecf8e; --bad:#ff6b6b; --warn:#f5b84a; --info:#6ea8fe;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --r: 10px;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text);
+         -webkit-font-smoothing:antialiased; }
+  a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
+  .muted { color:var(--muted); } .faint { color:var(--faint); } .mono { font-family:var(--mono); font-size:12.5px; }
+  .hidden { display:none !important; }
+
+  /* buttons + inputs */
+  button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line2); border-radius:8px;
+           padding:7px 12px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; transition:border-color .15s, background .15s; }
+  button:hover { border-color:var(--faint); }
+  button:disabled { opacity:.5; cursor:default; }
+  button.primary { background:var(--accent2); border-color:var(--accent); color:#fff; font-weight:500; }
+  button.primary:hover { background:var(--accent); }
+  button.ghost { background:transparent; border-color:transparent; color:var(--muted); }
+  button.ghost:hover { color:var(--text); background:var(--panel2); }
+  button.danger { color:var(--bad); border-color:#4a2a30; background:transparent; }
+  button.danger:hover { background:#2a1519; }
+  button.sm { padding:4px 9px; font-size:12.5px; }
+  input, select { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line2); border-radius:8px;
+                  padding:8px 10px; width:100%; outline:none; }
+  input:focus, select:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(124,140,255,.15); }
+  label { display:block; font-size:12.5px; color:var(--muted); margin:12px 0 5px; }
+  .hint { font-size:12px; color:var(--faint); margin-top:4px; }
+
+  /* sign-in */
+  #signin { min-height:100%; display:flex; align-items:center; justify-content:center; padding:24px;
+            background: radial-gradient(800px 400px at 50% -10%, rgba(124,140,255,.18), transparent 70%); }
+  .auth-card { width:380px; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:28px; }
+  .auth-card h1 { font-size:22px; margin:14px 0 4px; }
+  .divider { display:flex; align-items:center; gap:10px; color:var(--faint); font-size:12px; margin:18px 0; }
+  .divider::before, .divider::after { content:""; flex:1; height:1px; background:var(--line); }
+  .wide { width:100%; justify-content:center; padding:10px; }
+
+  /* shell */
+  #app { display:grid; grid-template-rows:56px 1fr; height:100%; }
+  header { display:flex; align-items:center; gap:14px; padding:0 18px; border-bottom:1px solid var(--line); background:var(--bg); }
+  .brand { display:flex; align-items:center; gap:9px; font-weight:600; font-size:15px; letter-spacing:.2px; }
   header .sp { flex:1; }
-  main { display:grid; grid-template-columns: 280px 1fr; min-height: calc(100vh - 50px); }
-  aside { border-right:1px solid var(--line); padding:12px; }
-  section { padding:16px 20px; overflow:auto; }
-  .proj { padding:8px 10px; border-radius:6px; cursor:pointer; display:flex; justify-content:space-between; gap:8px; }
-  .proj:hover, .proj.sel { background:var(--panel); }
-  .muted { color:var(--muted); }
-  .pill { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--line); white-space:nowrap; }
-  .s-live{color:var(--ok);border-color:var(--ok)} .s-failed{color:var(--bad);border-color:var(--bad)}
-  .s-building,.s-deploying{color:var(--warn);border-color:var(--warn)} .s-queued{color:var(--info);border-color:var(--info)}
-  table { width:100%; border-collapse:collapse; margin-top:8px; }
-  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--muted); font-weight:500; font-size:12px; }
-  tr.row { cursor:pointer; } tr.row:hover td { background:var(--panel); }
-  button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 10px; cursor:pointer; font:inherit; }
-  button:hover { border-color:var(--muted); } button.primary { background:#238636; border-color:#2ea043; }
-  input { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 8px; font:inherit; }
-  pre#log { background:#010409; border:1px solid var(--line); border-radius:6px; padding:10px; height:360px; overflow:auto;
-            font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; margin:8px 0 0; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; margin-top:12px; }
-  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  .cat { font-family:ui-monospace,monospace; font-size:13px; }
-  a { color:var(--info); }
-  .form { display:grid; gap:6px; margin-top:10px; }
-  h2 { font-size:15px; margin:0 0 4px; } h3 { font-size:13px; margin:0 0 6px; color:var(--muted); font-weight:500; }
+  .who { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; }
+  .avatar { width:26px; height:26px; border-radius:50%; background:var(--panel2); border:1px solid var(--line2);
+            display:inline-flex; align-items:center; justify-content:center; font-size:12px; color:var(--text); overflow:hidden; }
+  .avatar img { width:100%; height:100%; }
+  .layout { display:grid; grid-template-columns:260px 1fr; min-height:0; }
+  aside { border-right:1px solid var(--line); padding:14px 10px; overflow:auto; display:flex; flex-direction:column; gap:4px; }
+  .aside-h { display:flex; align-items:center; justify-content:space-between; padding:0 6px 8px; font-size:12px;
+             text-transform:uppercase; letter-spacing:.8px; color:var(--faint); }
+  .proj { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:8px; cursor:pointer; color:var(--muted); }
+  .proj:hover { background:var(--panel); color:var(--text); }
+  .proj.sel { background:var(--panel2); color:var(--text); }
+  .proj .name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  main { overflow:auto; min-width:0; }
+  .page { max-width:1100px; margin:0 auto; padding:26px 28px 60px; }
+
+  /* status */
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--faint); flex:none; }
+  .dot.live, .dot.replaced { background:var(--ok); } .dot.failed { background:var(--bad); }
+  .dot.building, .dot.deploying { background:var(--warn); animation:pulse 1.2s infinite; } .dot.queued { background:var(--info); }
+  @keyframes pulse { 50% { opacity:.35; } }
+  .badge { display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:2px 9px 2px 8px; border-radius:20px;
+           border:1px solid var(--line2); color:var(--muted); white-space:nowrap; }
+  .badge.live { color:var(--ok); border-color:rgba(62,207,142,.35); background:rgba(62,207,142,.07); }
+  .badge.failed { color:var(--bad); border-color:rgba(255,107,107,.35); background:rgba(255,107,107,.07); }
+  .badge.building, .badge.deploying { color:var(--warn); border-color:rgba(245,184,74,.35); background:rgba(245,184,74,.07); }
+  .badge.queued { color:var(--info); border-color:rgba(110,168,254,.35); }
+
+  /* project header */
+  .phead { display:flex; align-items:flex-start; gap:16px; }
+  .phead h2 { margin:0; font-size:24px; letter-spacing:-.2px; }
+  .phead .sub { color:var(--muted); font-size:13px; margin-top:3px; display:flex; gap:10px; flex-wrap:wrap; }
+  .phead .sp { flex:1; }
+  .links { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+  .linkchip { display:inline-flex; align-items:center; gap:8px; padding:6px 12px; border:1px solid var(--line2); border-radius:8px;
+              background:var(--panel); font-size:13px; }
+  .linkchip .env { color:var(--faint); font-size:12px; }
+
+  .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-top:22px; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:14px 16px; }
+  .stat .k { font-size:12px; color:var(--muted); }
+  .stat .v { font-size:22px; font-weight:600; margin-top:4px; letter-spacing:-.3px; }
+  .stat .s { font-size:12px; color:var(--faint); margin-top:2px; }
+
+  .tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin-top:26px; }
+  .tab { padding:9px 14px; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; }
+  .tab:hover { color:var(--text); }
+  .tab.on { color:var(--text); border-color:var(--accent); }
+
+  /* deployments table */
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-weight:500; font-size:12px; color:var(--faint); padding:12px 10px 8px; }
+  td { padding:10px; border-top:1px solid var(--line); vertical-align:middle; }
+  tr.row { cursor:pointer; } tr.row:hover td { background:var(--panel); } tr.row.sel td { background:var(--panel2); }
+  .commit { display:flex; flex-direction:column; } .commit .msg { color:var(--muted); font-size:12.5px; }
+  .actions { text-align:right; white-space:nowrap; }
+
+  /* deployment detail */
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:18px; margin-top:18px; }
+  .card h3 { margin:0; font-size:15px; }
+  .card-h { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+  .card-h .sp { flex:1; }
+  .steps { display:flex; align-items:center; gap:0; margin:4px 0 16px; }
+  .step { display:flex; align-items:center; gap:8px; color:var(--faint); font-size:13px; }
+  .step .ic { width:22px; height:22px; border-radius:50%; border:1.5px solid var(--line2); display:flex; align-items:center;
+              justify-content:center; font-size:11px; }
+  .step.done { color:var(--text); } .step.done .ic { border-color:var(--ok); color:var(--ok); }
+  .step.now { color:var(--warn); } .step.now .ic { border-color:var(--warn); animation:pulse 1.2s infinite; }
+  .step.fail { color:var(--bad); } .step.fail .ic { border-color:var(--bad); color:var(--bad); }
+  .step .t { color:var(--faint); font-size:12px; }
+  .bar { flex:1; height:1.5px; background:var(--line2); margin:0 10px; min-width:20px; }
+  .bar.done { background:var(--ok); }
+  pre.log { margin:0; background:#07080c; border:1px solid var(--line); border-radius:8px; padding:12px 14px; height:380px; overflow:auto;
+            font:12px/1.55 var(--mono); white-space:pre-wrap; word-break:break-word; color:#c9d1e0; }
+  pre.log .o { color:var(--accent); } pre.log .e { color:var(--bad); } pre.log .w { color:var(--warn); } pre.log .f { color:var(--faint); }
+  pre.log .end { color:var(--ok); }
+
+  .doctor { margin-top:16px; border:1px solid rgba(255,107,107,.25); border-radius:var(--r); overflow:hidden; }
+  .doctor-h { padding:12px 16px; background:rgba(255,107,107,.06); display:flex; gap:10px; align-items:center; }
+  .doctor-h b { color:var(--bad); }
+  .dx { display:grid; grid-template-columns:1fr 1fr; }
+  .dx > div { padding:16px; } .dx > div + div { border-left:1px solid var(--line); }
+  .dx .src { font-size:12px; color:var(--muted); display:flex; gap:8px; align-items:center; }
+  .cat { display:inline-block; font-family:var(--mono); font-size:12px; padding:2px 8px; border-radius:6px;
+         background:var(--panel2); border:1px solid var(--line2); color:var(--text); }
+  .conf { height:4px; border-radius:4px; background:var(--line2); margin:10px 0; overflow:hidden; }
+  .conf i { display:block; height:100%; background:var(--accent); }
+  .dx h4 { font-size:12px; color:var(--faint); font-weight:500; margin:14px 0 4px; text-transform:uppercase; letter-spacing:.6px; }
+  .dx ul { margin:0; padding-left:18px; } .dx li { font-family:var(--mono); font-size:12px; color:var(--muted); margin:2px 0; }
+  .fix { background:rgba(62,207,142,.06); border:1px solid rgba(62,207,142,.2); border-radius:8px; padding:9px 12px; }
+
+  /* forms / lists */
+  .kv { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+  .kv:first-child { border-top:0; }
+  .kv .k { flex:1; font-family:var(--mono); font-size:13px; }
+  .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+
+  /* empty / welcome */
+  .welcome { text-align:center; padding:70px 20px; }
+  .welcome h2 { font-size:22px; margin:16px 0 6px; }
+  .how { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:30px auto 0; max-width:780px; text-align:left; }
+  .how .card { margin:0; } .how .n { color:var(--accent); font-weight:600; font-size:13px; }
+
+  /* modal + toast */
+  .scrim { position:fixed; inset:0; background:rgba(5,6,10,.7); display:flex; align-items:center; justify-content:center; z-index:20;
+           backdrop-filter:blur(2px); }
+  .modal { width:520px; max-width:calc(100vw - 32px); max-height:calc(100vh - 40px); overflow:auto; background:var(--panel);
+           border:1px solid var(--line2); border-radius:14px; padding:22px; }
+  .modal h3 { margin:0 0 2px; font-size:17px; }
+  .modal .foot { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
+  #toasts { position:fixed; right:18px; bottom:18px; display:flex; flex-direction:column; gap:8px; z-index:30; }
+  .toast { background:var(--panel2); border:1px solid var(--line2); border-left:3px solid var(--accent); border-radius:8px;
+           padding:10px 14px; min-width:240px; max-width:380px; font-size:13px; box-shadow:0 8px 24px rgba(0,0,0,.4); }
+  .toast.err { border-left-color:var(--bad); } .toast.ok { border-left-color:var(--ok); }
+  .secret { font-family:var(--mono); font-size:12.5px; background:var(--bg); border:1px solid var(--line2); border-radius:8px;
+            padding:10px; word-break:break-all; }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns:1fr; } aside { display:none; }
+    .stats { grid-template-columns:1fr 1fr; } .dx { grid-template-columns:1fr; } .dx > div + div { border-left:0; border-top:1px solid var(--line); }
+    .how { grid-template-columns:1fr; } .row3 { grid-template-columns:1fr; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>◎ Orbit</h1><span class="muted">push to deploy, with a deploy doctor</span>
-  <span class="sp"></span>
-  <input id="token" type="password" placeholder="API token" style="width:180px">
-  <button onclick="saveToken()">Save</button>
-</header>
-<main>
-  <aside>
-    <div id="projects"></div>
-    <details style="margin-top:12px"><summary class="muted">New project</summary>
-      <div class="form">
-        <input id="np-name" placeholder="name (dns-safe)">
-        <input id="np-repo" placeholder="https://github.com/you/repo.git or dir:/samples/x">
-        <input id="np-full" placeholder="owner/repo (for webhooks, optional)">
-        <input id="np-port" placeholder="port" value="8080">
-        <input id="np-health" placeholder="health path" value="/">
-        <button class="primary" onclick="createProject()">Create</button>
-      </div>
-    </details>
-  </aside>
-  <section id="detail"><p class="muted">Pick a project, or create one.</p></section>
-</main>
-<script>
-let TOKEN = localStorage.getItem("orbit_token") || "";
-document.getElementById("token").value = TOKEN;
-let current = null, es = null, selectedDep = null;
 
-function saveToken(){ TOKEN = document.getElementById("token").value; localStorage.setItem("orbit_token", TOKEN); loadProjects(); }
-async function api(path, opts={}) {
-  const r = await fetch("/api/v1" + path, {...opts, headers:{"Authorization":"Bearer "+TOKEN, "Content-Type":"application/json", ...(opts.headers||{})}});
+<!-- ============ sign-in ============ -->
+<div id="signin" class="hidden">
+  <div class="auth-card">
+    <span id="logo-big"></span>
+    <h1>Sign in to Orbit</h1>
+    <div class="muted">Push code, get a URL. When a deploy breaks, the Deploy Doctor tells you why.</div>
+    <div style="margin-top:22px">
+      <a id="gh-btn" class="hidden" href="/api/v1/auth/github/login"><button class="primary wide" type="button">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.67.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        Continue with GitHub</button></a>
+      <button id="dev-btn" class="wide hidden" style="margin-top:8px" onclick="devLogin()">Dev sign-in (local only)</button>
+      <div id="or" class="divider hidden">or</div>
+      <form onsubmit="event.preventDefault(); tokenLogin()">
+        <label for="tok">Access token</label>
+        <input id="tok" type="password" autocomplete="current-password" placeholder="Paste your Orbit token">
+        <div class="hint">The admin token is in the server's .env, or create one under your account. It is exchanged for a session cookie; the page never stores it.</div>
+        <button class="wide" style="margin-top:12px" type="submit">Sign in with token</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ============ app ============ -->
+<div id="app" class="hidden">
+  <header>
+    <div class="brand"><span id="logo-sm"></span>Orbit</div>
+    <span class="faint" style="font-size:13px">push to deploy · with a deploy doctor</span>
+    <span class="sp"></span>
+    <button class="ghost sm" onclick="openTokens()">API tokens</button>
+    <div class="who"><span class="avatar" id="me-av"></span><span id="me-login"></span></div>
+    <button class="ghost sm" onclick="logout()">Sign out</button>
+  </header>
+  <div class="layout">
+    <aside>
+      <div class="aside-h"><span>Projects</span><button class="sm" onclick="openNewProject()">+ New</button></div>
+      <div id="projects"></div>
+    </aside>
+    <main><div class="page" id="view"></div></main>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+<div id="toasts"></div>
+
+<script>
+// ---------------------------------------------------------------- helpers
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LOGO = s => `<svg width="${s}" height="${s}" viewBox="0 0 32 32"><ellipse cx="16" cy="16" rx="13" ry="6" fill="none" stroke="#7c8cff" stroke-width="2.4" transform="rotate(-25 16 16)"/><circle cx="16" cy="16" r="4.5" fill="#e7eaf0"/><circle cx="27.2" cy="10.6" r="2" fill="#7c8cff"/></svg>`;
+$("logo-big").innerHTML = LOGO(40); $("logo-sm").innerHTML = LOGO(22);
+
+async function api(path, opts = {}) {
+  const r = await fetch("/api/v1" + path, { credentials: "same-origin", ...opts,
+    headers: { "Content-Type": "application/json", ...(opts.headers || {}) } });
+  if (r.status === 401 && !path.startsWith("/auth/")) { showSignin(); throw new Error("Signed out"); }
   if (r.status === 204) return null;
-  const body = await r.json().catch(()=>({}));
-  if (!r.ok) throw new Error(body.detail || r.statusText);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : (body.detail?.[0]?.msg || r.statusText));
   return body;
 }
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const pill = s => `<span class="pill s-${esc(s)}">${esc(s)}</span>`;
-function dur(a,b){ if(!a||!b) return ""; return ((new Date(b)-new Date(a))/1000).toFixed(1)+"s"; }
+function toast(msg, kind = "") {
+  const t = document.createElement("div"); t.className = "toast " + kind; t.textContent = msg;
+  $("toasts").appendChild(t); setTimeout(() => t.remove(), 4200);
+}
+const secs = (a, b) => (a && b) ? (new Date(b) - new Date(a)) / 1000 : null;
+const fmtS = s => s == null ? "—" : s < 60 ? s.toFixed(1) + "s" : Math.floor(s / 60) + "m " + Math.round(s % 60) + "s";
+function ago(t) {
+  if (!t) return ""; const s = (Date.now() - new Date(t)) / 1000;
+  if (s < 60) return "just now"; if (s < 3600) return Math.floor(s / 60) + "m ago";
+  if (s < 86400) return Math.floor(s / 3600) + "h ago"; return Math.floor(s / 86400) + "d ago";
+}
+const ACTIVE = ["queued", "building", "deploying"];
+const badge = s => `<span class="badge ${esc(s)}"><span class="dot ${esc(s)}"></span>${esc(s)}</span>`;
+const short = sha => esc((sha || "").slice(0, 7));
 
+// ---------------------------------------------------------------- auth
+let ME = null;
+function showSignin() {
+  $("app").classList.add("hidden"); $("signin").classList.remove("hidden");
+  api("/auth/config").then(c => {
+    $("gh-btn").classList.toggle("hidden", !c.github);
+    $("dev-btn").classList.toggle("hidden", !c.dev_login);
+    $("or").classList.toggle("hidden", !(c.github || c.dev_login));
+  }).catch(() => {});
+}
+async function boot() {
+  try { ME = await api("/auth/me"); } catch { return showSignin(); }
+  $("signin").classList.add("hidden"); $("app").classList.remove("hidden");
+  $("me-login").textContent = ME.login;
+  $("me-av").innerHTML = ME.avatar_url ? `<img src="${esc(ME.avatar_url)}" alt="">` : esc(ME.login[0].toUpperCase());
+  await loadProjects();
+  const want = parseInt(location.hash.slice(1));
+  if (want && PROJECTS.some(p => p.id === want)) openProject(want); else renderHome();
+}
+async function tokenLogin() {
+  const t = $("tok").value.trim(); if (!t) return;
+  try { await api("/auth/token-login", { method: "POST", body: JSON.stringify({ token: t }) }); $("tok").value = ""; boot(); }
+  catch (e) { toast(e.message === "invalid token" ? "That token is not valid." : e.message, "err"); }
+}
+async function devLogin() { try { await api("/auth/dev-login", { method: "POST" }); boot(); } catch (e) { toast(e.message, "err"); } }
+async function logout() { await api("/auth/logout", { method: "POST" }).catch(() => {}); ME = null; closeStream(); showSignin(); }
+
+// ---------------------------------------------------------------- projects list
+let PROJECTS = [], CURRENT = null;
 async function loadProjects() {
-  try {
-    const ps = await api("/projects");
-    document.getElementById("projects").innerHTML = ps.map(p =>
-      `<div class="proj ${current===p.id?"sel":""}" onclick="openProject(${p.id})"><span>${esc(p.name)}</span>${p.last_status?pill(p.last_status):""}</div>`
-    ).join("") || '<p class="muted">No projects yet.</p>';
-  } catch(e) { document.getElementById("projects").innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  PROJECTS = await api("/projects");
+  $("projects").innerHTML = PROJECTS.map(p => `
+    <div class="proj ${CURRENT === p.id ? "sel" : ""}" onclick="openProject(${p.id})">
+      <span class="dot ${esc(p.last_status || "")}"></span><span class="name">${esc(p.name)}</span>
+    </div>`).join("") || `<div class="faint" style="padding:6px 10px;font-size:13px">No projects yet.</div>`;
 }
 
-async function createProject() {
-  try {
-    const p = await api("/projects", {method:"POST", body: JSON.stringify({
-      name: v("np-name"), repo_url: v("np-repo"), repo_full_name: v("np-full") || null,
-      port: parseInt(v("np-port")||"8080"), health_path: v("np-health") || "/"})});
-    await loadProjects(); openProject(p.id);
-  } catch(e) { alert(e.message); }
-}
-const v = id => document.getElementById(id).value.trim();
-
-async function openProject(id) {
-  current = id; selectedDep = null; loadProjects();
-  const [p, deps, env] = await Promise.all([api(`/projects/${id}`), api(`/projects/${id}/deployments`), api(`/projects/${id}/env`)]);
-  const live = p.live.map(d => `<a href="${esc(d.url)}" target="_blank">${esc(d.url)}</a> <span class="muted">(${esc(d.environment)})</span>`).join("<br>") || '<span class="muted">nothing live yet</span>';
-  document.getElementById("detail").innerHTML = `
-    <div style="display:flex;align-items:center;gap:10px">
-      <h2>${esc(p.name)}</h2><span class="muted">${esc(p.repo_url)}</span><span style="flex:1"></span>
-      <button class="primary" onclick="deploy()">Deploy ${esc(p.production_branch)}</button>
-    </div>
-    <div class="muted">port ${p.port} · health ${esc(p.health_path)} · ${p.cpu_limit_milli}m CPU · ${p.mem_limit_mb}MB</div>
-    <div style="margin-top:6px">${live}</div>
-    <table><thead><tr><th>#</th><th>status</th><th>env</th><th>commit</th><th>trigger</th><th>build</th><th>queued → live</th><th></th></tr></thead>
-    <tbody>${deps.map(d => `<tr class="row" onclick="openDep(${d.id})">
-      <td>${d.id}</td><td>${pill(d.status)}</td><td>${esc(d.environment)}</td>
-      <td><span class="cat">${esc((d.commit_sha||"").slice(0,7))}</span> ${esc((d.commit_message||"").slice(0,50))}</td>
-      <td>${esc(d.trigger)}</td><td>${dur(d.build_started_at,d.build_finished_at)}</td><td>${dur(d.queued_at,d.live_at)}</td>
-      <td>${["live","replaced"].includes(d.status)&&d.image_id?`<button onclick="event.stopPropagation();rollback(${d.id})">Rollback to this</button>`:""}
-          ${["queued","building"].includes(d.status)?`<button onclick="event.stopPropagation();cancelDep(${d.id})">Cancel</button>`:""}</td>
-    </tr>`).join("")}</tbody></table>
-    <div id="dep"></div>
-    <div class="card"><h3>Environment variables (values are write-only)</h3>
-      ${env.map(k => `<div><span class="cat">${esc(k)}</span> <button onclick="delEnv('${esc(k)}')">remove</button></div>`).join("") || '<span class="muted">none</span>'}
-      <div style="margin-top:8px;display:flex;gap:6px"><input id="ek" placeholder="KEY"><input id="ev" placeholder="value" type="password"><button onclick="setEnv()">Set</button></div>
+function renderHome() {
+  CURRENT = null; closeStream(); history.replaceState(null, "", location.pathname); loadProjects();
+  $("view").innerHTML = `
+    <div class="welcome">
+      ${LOGO(54)}
+      <h2>${PROJECTS.length ? "Pick a project" : "Deploy your first app"}</h2>
+      <div class="muted">Point Orbit at a git repo. It builds a container, rolls it out with zero downtime, and gives you a URL.</div>
+      <div style="margin-top:20px"><button class="primary" onclick="openNewProject()">+ New project</button></div>
+      <div class="how">
+        <div class="card"><div class="n">1 · Build</div><div class="muted" style="margin-top:6px">Your Dockerfile, or one Orbit generates for Node, Python or a static site.</div></div>
+        <div class="card"><div class="n">2 · Roll out</div><div class="muted" style="margin-top:6px">New version starts beside the old one. Traffic switches only when the health check passes.</div></div>
+        <div class="card"><div class="n">3 · Diagnose</div><div class="muted" style="margin-top:6px">If it fails, the old version keeps serving and the Deploy Doctor explains the cause.</div></div>
+      </div>
     </div>`;
-  if (deps.length) openDep(deps[0].id);
 }
 
-async function deploy(){ const d = await api(`/projects/${current}/deployments`, {method:"POST", body:"{}"}); await openProject(current); openDep(d.id); }
-async function rollback(id){ const d = await api(`/deployments/${id}/rollback`, {method:"POST"}); await openProject(current); openDep(d.id); }
-async function cancelDep(id){ try { await api(`/deployments/${id}/cancel`, {method:"POST"}); } catch(e){ alert(e.message); } openProject(current); }
-async function setEnv(){ await api(`/projects/${current}/env/${encodeURIComponent(v("ek"))}`, {method:"PUT", body: JSON.stringify({value: document.getElementById("ev").value})}); openProject(current); }
-async function delEnv(k){ await api(`/projects/${current}/env/${encodeURIComponent(k)}`, {method:"DELETE"}); openProject(current); }
+// ---------------------------------------------------------------- project page
+let P = null, DEPS = [], TAB = "deployments", SEL = null, pollTimer = null;
+async function openProject(id, keepDep = false) {
+  if (CURRENT !== id) { TAB = "deployments"; SEL = null; closeStream(); $("view").innerHTML = ""; document.querySelector("main").scrollTop = 0; }
+  CURRENT = id; history.replaceState(null, "", "#" + id);
+  [P, DEPS] = await Promise.all([api(`/projects/${id}`), api(`/projects/${id}/deployments?limit=30`)]);
+  loadProjects();
+  renderProject();
+  if (!keepDep && SEL == null && DEPS.length) openDep(DEPS[0].id);
+  else if (SEL != null) highlightRow();
+  schedulePoll();
+}
+
+function stats() {
+  const done = DEPS.filter(d => ["live", "replaced", "failed"].includes(d.status));
+  const ok = done.filter(d => d.status !== "failed").length;
+  const lastLive = DEPS.find(d => d.live_at);
+  const builds = DEPS.map(d => secs(d.build_started_at, d.build_finished_at)).filter(x => x != null);
+  return {
+    rate: done.length ? Math.round(100 * ok / done.length) + "%" : "—", rateSub: `${ok} of ${done.length} recent deploys`,
+    toLive: lastLive ? fmtS(secs(lastLive.queued_at, lastLive.live_at)) : "—", toLiveSub: lastLive ? "deploy #" + lastLive.id : "no live deploy yet",
+    build: builds.length ? fmtS(builds.sort((a, b) => a - b)[Math.floor(builds.length / 2)]) : "—",
+    last: DEPS[0],
+  };
+}
+
+function keepPanel() { const el = $("dep"), log = $("log"); return el && { el, top: log ? log.scrollTop : 0 }; }
+function restorePanel(k) {
+  if (!k || !$("dep")) return;
+  $("dep").replaceWith(k.el);                       // reattaching resets scroll, so put it back
+  const log = $("log"); if (log) log.scrollTop = k.top;
+}
+
+function renderProject() {
+  const keepDep = keepPanel();
+  const s = stats();
+  const live = (P.live || []).map(d => `
+    <a class="linkchip" href="${esc(d.url)}" target="_blank" rel="noopener"><span class="dot live"></span>${esc((d.url || "").replace(/^https?:\/\//, ""))}
+    <span class="env">${esc(d.environment)}</span> ↗</a>`).join("");
+  $("view").innerHTML = `
+    <div class="phead">
+      <div>
+        <h2>${esc(P.name)}</h2>
+        <div class="sub"><span class="mono">${esc(P.repo_full_name || P.repo_url)}</span><span>·</span><span>branch <b style="color:var(--text);font-weight:500">${esc(P.production_branch)}</b></span></div>
+      </div>
+      <span class="sp"></span>
+      <button class="primary" onclick="deploy()">▲ Deploy ${esc(P.production_branch)}</button>
+    </div>
+    <div class="links">${live || `<span class="linkchip faint">Not live yet. Deploy to get a URL.</span>`}</div>
+    <div class="stats">
+      <div class="stat"><div class="k">Latest deploy</div><div class="v" style="font-size:16px;margin-top:8px">${s.last ? badge(s.last.status) : "—"}</div><div class="s">${s.last ? "#" + s.last.id + " · " + ago(s.last.queued_at) : "nothing yet"}</div></div>
+      <div class="stat"><div class="k">Success rate</div><div class="v">${s.rate}</div><div class="s">${s.rateSub}</div></div>
+      <div class="stat"><div class="k">Push → live</div><div class="v">${s.toLive}</div><div class="s">${s.toLiveSub}</div></div>
+      <div class="stat"><div class="k">Median build</div><div class="v">${s.build}</div><div class="s">image build only</div></div>
+    </div>
+    <div id="metrics"></div>
+    <div class="tabs">
+      ${["deployments", "environment", "settings"].map(t => `<div class="tab ${TAB === t ? "on" : ""}" onclick="setTab('${t}')">${t[0].toUpperCase() + t.slice(1)}</div>`).join("")}
+    </div>
+    <div id="tab"></div>`;
+  renderTab();
+  restorePanel(keepDep);
+  loadMetrics();
+}
+function setTab(t) { TAB = t; renderProject(); if (t === "deployments" && SEL != null) openDep(SEL); }
+
+async function loadMetrics() {
+  try {
+    const m = await api(`/projects/${CURRENT}/metrics`);
+    if (!m.available || !$("metrics")) return;
+    $("metrics").innerHTML = `<div class="stats" style="grid-template-columns:repeat(5,1fr)">
+      ${[["Requests/s", m.requests_per_second], ["5xx rate", (m.error_rate_5xx * 100).toFixed(2) + "%"], ["p95 latency", m.p95_latency_ms == null ? "—" : m.p95_latency_ms + " ms"],
+         ["CPU", m.cpu_cores == null ? "—" : (m.cpu_cores * 1000).toFixed(0) + "m"], ["Memory", m.memory_mb == null ? "—" : m.memory_mb + " MB"]]
+        .map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v" style="font-size:18px">${v}</div><div class="s">last ${esc(m.window)}</div></div>`).join("")}
+    </div>`;
+  } catch {}
+}
+
+function renderTab() {
+  if (TAB === "deployments") return renderDeployments();
+  if (TAB === "environment") return renderEnv();
+  return renderSettings();
+}
+
+function renderDeployments() {
+  const keepDep = keepPanel();
+  $("tab").innerHTML = DEPS.length ? `
+    <table><thead><tr><th>Status</th><th>Commit</th><th>Env</th><th>Trigger</th><th>Build</th><th>Push → live</th><th>When</th><th></th></tr></thead>
+    <tbody>${DEPS.map(d => `
+      <tr class="row" data-id="${d.id}" onclick="openDep(${d.id})">
+        <td>${badge(d.status)}</td>
+        <td><div class="commit"><span class="mono">${short(d.commit_sha) || "#" + d.id}</span><span class="msg">${esc((d.commit_message || (d.rollback_of ? "rollback to #" + d.rollback_of : "")).slice(0, 60))}</span></div></td>
+        <td class="muted">${esc(d.environment)}</td>
+        <td class="muted">${esc(d.trigger)}</td>
+        <td class="mono">${fmtS(secs(d.build_started_at, d.build_finished_at))}</td>
+        <td class="mono">${fmtS(secs(d.queued_at, d.live_at))}</td>
+        <td class="muted" title="${esc(d.queued_at)}">${ago(d.queued_at)}</td>
+        <td class="actions">
+          ${d.status === "replaced" && d.image_id ? `<button class="sm" onclick="event.stopPropagation();rollback(${d.id})">↺ Roll back to this</button>` : ""}
+          ${["queued", "building"].includes(d.status) ? `<button class="sm danger" onclick="event.stopPropagation();cancelDep(${d.id})">Cancel</button>` : ""}
+        </td>
+      </tr>`).join("")}</tbody></table>
+    <div id="dep"></div>`
+    : `<div class="card" style="text-align:center;padding:36px"><div class="muted">No deployments yet.</div>
+       <button class="primary" style="margin-top:12px" onclick="deploy()">Deploy ${esc(P.production_branch)}</button>
+       <div class="hint" style="margin-top:12px">Or connect a GitHub webhook (Settings tab) and every push deploys automatically.</div></div>`;
+  restorePanel(keepDep);
+  highlightRow();
+}
+function highlightRow() { document.querySelectorAll("tr.row").forEach(r => r.classList.toggle("sel", +r.dataset.id === SEL)); }
+
+async function deploy() {
+  try { const d = await api(`/projects/${CURRENT}/deployments`, { method: "POST", body: "{}" });
+        toast(`Deploy #${d.id} queued`, "ok"); SEL = d.id; TAB = "deployments"; await openProject(CURRENT, true); openDep(d.id); }
+  catch (e) { toast(e.message, "err"); }
+}
+async function rollback(id) {
+  try { const d = await api(`/deployments/${id}/rollback`, { method: "POST" });
+        toast(`Rolling back: deploy #${d.id}, reusing the image from #${id}`, "ok"); SEL = d.id; await openProject(CURRENT, true); openDep(d.id); }
+  catch (e) { toast(e.message, "err"); }
+}
+async function cancelDep(id) {
+  try { await api(`/deployments/${id}/cancel`, { method: "POST" }); toast(`Deploy #${id} cancelled`); }
+  catch (e) { toast(e.message, "err"); }
+  openProject(CURRENT, true);
+}
+
+// ---------------------------------------------------------------- deployment detail + live log
+let ES = null;
+function closeStream() { if (ES) { ES.close(); ES = null; } }
+
+function stepsHtml(d) {
+  const phaseStep = { clone: 1, build: 1, rollout: 2, healthcheck: 2 }[d.failure_phase] ?? 1;
+  const names = ["Queued", "Building", "Deploying", "Live"];
+  const at = [d.queued_at, d.build_started_at, d.build_finished_at, d.live_at || d.finished_at];
+  let cur = { queued: 0, building: 1, deploying: 2, live: 4, replaced: 4 }[d.status];
+  if (d.status === "failed") cur = phaseStep;
+  if (["cancelled", "superseded"].includes(d.status)) return `<div class="muted" style="margin-bottom:14px">This deploy was ${esc(d.status)} before it went live.</div>`;
+  return `<div class="steps">${names.map((n, i) => {
+    let cls = i < cur ? "done" : i === cur ? "now" : "";
+    if (d.status === "failed") cls = i < cur ? "done" : i === cur ? "fail" : "";
+    const ic = cls === "done" ? "✓" : cls === "fail" ? "✕" : i + 1;
+    const t = cls === "done" && at[i] ? `<span class="t">${new Date(at[i]).toLocaleTimeString()}</span>` : "";
+    return `${i ? `<span class="bar ${i <= cur && cls !== "fail" ? "done" : ""}"></span>` : ""}<span class="step ${cls}"><span class="ic">${ic}</span>${n}${t}</span>`;
+  }).join("")}</div>`;
+}
+
+function logClass(l, kind) {
+  if (kind === "end") return "end";
+  if (/^\[orbit\]/.test(l)) return "o";
+  if (/\b(error|ERR!|failed|fatal|Traceback|Exception|OOMKilled|CrashLoopBackOff|panic)\b/i.test(l)) return "e";
+  if (/\b(warn(ing)?|deprecated)\b/i.test(l)) return "w";
+  if (/^#\d+ (DONE|CACHED)|^\s*$/.test(l)) return "f";
+  return "";
+}
 
 async function openDep(id) {
-  selectedDep = id;
-  if (es) es.close();
-  document.getElementById("dep").innerHTML = `<div class="card"><h3>Deployment #${id} · live log</h3><pre id="log"></pre><div id="diag"></div></div>`;
-  const pre = document.getElementById("log");
-  es = new EventSource(`/api/v1/deployments/${id}/logs?token=${encodeURIComponent(TOKEN)}`);
-  es.onmessage = ev => { const m = JSON.parse(ev.data); pre.textContent += m.line + "\n"; pre.scrollTop = pre.scrollHeight; };
-  es.addEventListener("end", () => { es.close(); setTimeout(() => { refreshRows(); loadDiagnosis(id); }, 300); });
-  loadDiagnosis(id);
-}
-
-async function refreshRows(){ if (current) { const keep = selectedDep; await openProject(current); } }
-
-async function loadDiagnosis(id, tries=0) {
+  SEL = id; highlightRow(); closeStream();
+  const host = $("dep"); if (!host) return;
   const d = await api(`/deployments/${id}`);
-  if (d.status !== "failed") return;
-  const rows = await api(`/deployments/${id}/diagnosis`);
-  const el = document.getElementById("diag"); if (!el || selectedDep !== id) return;
-  if (!rows.length) { el.innerHTML = '<p class="muted">Deploy Doctor is diagnosing…</p>'; if (tries < 40) setTimeout(()=>loadDiagnosis(id, tries+1), 1500); return; }
-  el.innerHTML = `<h3 style="margin-top:12px">Deploy Doctor · failed during <b>${esc(d.failure_phase)}</b>: ${esc(d.failure_detail)}</h3>
-    <div class="grid2">${rows.map(r => `<div class="card" style="margin:0">
-      <div><b>${r.source === "llm" ? "AI (" + esc(r.model) + ")" : "Rule baseline"}</b> · <span class="cat">${esc(r.category)}</span> · confidence ${(r.confidence ?? 0).toFixed(2)}</div>
-      <p>${esc(r.summary)}</p>
-      <div class="muted">Evidence</div><ul>${(r.evidence||[]).map(e=>`<li class="cat">${esc(e)}</li>`).join("")}</ul>
-      <div class="muted">Suggested fix</div><p>${esc(r.suggested_fix)}</p>
-      <div class="muted">${r.latency_ms ?? 0} ms${r.cost_usd ? " · $" + r.cost_usd : ""}</div>
-    </div>`).join("")}</div>
-    ${rows.some(r=>r.source==="llm") ? `<div style="margin-top:8px">Was this right? <button onclick="fb(${id},true)">Yes</button> <button onclick="fb(${id},false)">No</button></div>` : ""}`;
-  if (rows.length === 1 && tries < 40) setTimeout(()=>loadDiagnosis(id, tries+1), 2000); // the LLM row may still be coming
+  host.innerHTML = `
+    <div class="card">
+      <div class="card-h" id="dep-head">${depHead(d)}</div>
+      <div id="steps">${stepsHtml(d)}</div>
+      <pre class="log" id="log"></pre>
+      <div id="diag"></div>
+    </div>`;
+  const pre = $("log"); let follow = true;
+  pre.addEventListener("scroll", () => { follow = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30; });
+  ES = new EventSource(`/api/v1/deployments/${id}/logs`);
+  ES.onmessage = ev => {
+    const m = JSON.parse(ev.data); const span = document.createElement("span");
+    span.className = logClass(m.line, m.kind); span.textContent = m.line + "\n"; pre.appendChild(span);
+    if (follow) pre.scrollTop = pre.scrollHeight;
+  };
+  ES.addEventListener("end", () => { closeStream(); setTimeout(async () => { if (SEL === id) { await openProject(CURRENT, true); refreshDep(id); } }, 400); });
+  ES.onerror = () => { if (ES && ES.readyState === 2) closeStream(); };
+  if (d.status === "failed") loadDiagnosis(id, d);
 }
-async function fb(id, helpful){ await api(`/deployments/${id}/diagnosis/feedback`, {method:"POST", body: JSON.stringify({helpful})}); }
+function depHead(d) {
+  return `<h3>Deployment #${d.id}</h3>${badge(d.status)}<span class="faint mono">${short(d.commit_sha)}</span><span class="sp"></span>
+    ${d.url && d.status === "live" ? `<a href="${esc(d.url)}" target="_blank" rel="noopener"><button class="sm">Visit ↗</button></a>` : ""}`;
+}
+async function refreshDep(id, diag = true) {
+  const d = await api(`/deployments/${id}`);
+  if (SEL !== id) return;
+  if ($("steps")) $("steps").innerHTML = stepsHtml(d);
+  if ($("dep-head")) $("dep-head").innerHTML = depHead(d);
+  if (diag && d.status === "failed") loadDiagnosis(id, d);
+}
 
-loadProjects();
-setInterval(() => { if (current && !es?.readyState) loadProjects(); }, 5000);
+async function loadDiagnosis(id, d, tries = 0) {
+  const rows = await api(`/deployments/${id}/diagnosis`).catch(() => []);
+  const el = $("diag"); if (!el || SEL !== id) return;
+  const rule = rows.find(r => r.source === "rules"), ai = rows.find(r => r.source === "llm");
+  const waitingAI = !ai && tries < 30;
+  const col = (r, title, icon) => r ? `
+      <div>
+        <div class="src">${icon} ${title}</div>
+        <div style="margin-top:8px;display:flex;align-items:center;gap:8px"><span class="cat">${esc(r.category)}</span>
+          <span class="faint" style="font-size:12px">confidence ${Math.round((r.confidence ?? 0) * 100)}%</span></div>
+        <div class="conf"><i style="width:${Math.round((r.confidence ?? 0) * 100)}%"></i></div>
+        <div>${esc(r.summary)}</div>
+        ${(r.evidence || []).filter(Boolean).length ? `<h4>Evidence</h4><ul>${r.evidence.filter(Boolean).map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
+        <h4>Suggested fix</h4><div class="fix">${esc(r.suggested_fix)}</div>
+        <div class="faint" style="font-size:12px;margin-top:10px">${r.latency_ms ?? 0} ms${r.tool_calls ? " · " + r.tool_calls + " tool calls" : ""}${r.cost_usd ? " · $" + r.cost_usd : ""}</div>
+      </div>` : "";
+  el.innerHTML = `
+    <div class="doctor">
+      <div class="doctor-h">✚ <span><b>Deploy Doctor</b> · failed during <b>${esc(d.failure_phase || "?")}</b></span>
+        <span class="faint mono" style="font-size:12px">${esc((d.failure_detail || "").slice(0, 140))}</span></div>
+      <div class="dx">
+        ${col(rule, "Rule baseline", "▤") || `<div class="muted">Running rules…</div>`}
+        ${col(ai, "AI diagnosis · " + esc(ai?.model || ""), "✦") ||
+          `<div class="muted">${waitingAI ? "✦ AI is reading the logs, events and repo…" : "✦ No AI diagnosis for this deploy (the model is not configured or out of credits). The rule baseline is shown."}</div>`}
+      </div>
+      ${ai ? `<div style="padding:10px 16px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center" id="fb">
+        <span class="muted" style="font-size:13px">Was the AI right?</span>
+        <button class="sm" onclick="fb(${id},true)">👍 Yes</button><button class="sm" onclick="fb(${id},false)">👎 No</button></div>` : ""}
+    </div>`;
+  if ((!rule || waitingAI) && tries < 30) setTimeout(() => loadDiagnosis(id, d, tries + 1), 2000);
+}
+async function fb(id, helpful) {
+  await api(`/deployments/${id}/diagnosis/feedback`, { method: "POST", body: JSON.stringify({ helpful }) }).catch(() => {});
+  if ($("fb")) $("fb").innerHTML = `<span class="muted" style="font-size:13px">Thanks, recorded.</span>`;
+}
+
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(async () => {
+    if (!CURRENT || !ME) return;
+    if (DEPS.some(d => ACTIVE.includes(d.status)) && TAB === "deployments") {
+      DEPS = await api(`/projects/${CURRENT}/deployments?limit=30`).catch(() => DEPS);
+      renderDeployments();
+      if (SEL != null) refreshDep(SEL, false);
+    }
+    loadProjects().catch(() => {});
+    schedulePoll();
+  }, 4000);
+}
+
+// ---------------------------------------------------------------- environment
+async function renderEnv() {
+  const keys = await api(`/projects/${CURRENT}/env`);
+  $("tab").innerHTML = `
+    <div class="card">
+      <div class="card-h"><h3>Environment variables</h3><span class="sp"></span></div>
+      <div class="muted" style="font-size:13px;margin-bottom:10px">Encrypted at rest and write-only: you can replace or remove a value, never read it back.
+        Changes apply on the <b>next</b> deploy. <span class="mono">PORT</span> is set by Orbit.</div>
+      ${keys.map(k => `<div class="kv"><span class="k">${esc(k)}</span><span class="faint mono">••••••••</span>
+        <button class="sm danger" onclick="delEnv('${esc(k)}')">Remove</button></div>`).join("") || `<div class="faint" style="padding:8px 0">No variables yet.</div>`}
+      <form onsubmit="event.preventDefault(); setEnv()" style="display:grid;grid-template-columns:1fr 1.4fr auto;gap:8px;margin-top:14px">
+        <input id="ek" placeholder="KEY" autocomplete="off" style="text-transform:uppercase">
+        <input id="ev" placeholder="value" type="password" autocomplete="new-password">
+        <button class="primary" type="submit">Save</button>
+      </form>
+    </div>`;
+}
+async function setEnv() {
+  const k = $("ek").value.trim().toUpperCase(), v = $("ev").value;
+  if (!k) return;
+  try { await api(`/projects/${CURRENT}/env/${encodeURIComponent(k)}`, { method: "PUT", body: JSON.stringify({ value: v }) });
+        toast(`${k} saved. Redeploy to apply.`, "ok"); renderEnv(); } catch (e) { toast(e.message, "err"); }
+}
+async function delEnv(k) {
+  try { await api(`/projects/${CURRENT}/env/${encodeURIComponent(k)}`, { method: "DELETE" }); toast(`${k} removed`); renderEnv(); }
+  catch (e) { toast(e.message, "err"); }
+}
+
+// ---------------------------------------------------------------- settings
+function renderSettings() {
+  const hook = location.origin + "/api/v1/webhooks/github";
+  $("tab").innerHTML = `
+    <div class="card">
+      <h3>Runtime</h3>
+      <div class="row3">
+        <div><label>Production branch</label><input id="s-branch" value="${esc(P.production_branch)}"></div>
+        <div><label>Port the app listens on</label><input id="s-port" type="number" value="${P.port}"></div>
+        <div><label>Health check path</label><input id="s-health" value="${esc(P.health_path)}"></div>
+      </div>
+      <div class="row3">
+        <div><label>CPU limit (millicores)</label><input id="s-cpu" type="number" value="${P.cpu_limit_milli}"><div class="hint">1000 = one core · 50–2000</div></div>
+        <div><label>Memory limit (MB)</label><input id="s-mem" type="number" value="${P.mem_limit_mb}"><div class="hint">64–2048</div></div>
+        <div><label>Rollout timeout (s)</label><input id="s-to" type="number" value="${P.rollout_timeout_s}"><div class="hint">how long to wait for healthy</div></div>
+      </div>
+      <div style="margin-top:16px"><button class="primary" onclick="saveSettings()">Save changes</button>
+        <span class="hint" style="margin-left:8px">Applies on the next deploy.</span></div>
+    </div>
+    <div class="card">
+      <h3>Deploy on push (GitHub webhook)</h3>
+      <div class="muted" style="font-size:13px;margin:6px 0 12px">In the repo: Settings → Webhooks → Add webhook. Content type <span class="mono">application/json</span>,
+        secret = <span class="mono">GITHUB_WEBHOOK_SECRET</span> from the server's .env, events: <i>push</i>. Pushes to
+        <b>${esc(P.production_branch)}</b> deploy production; other branches get a preview URL.</div>
+      <div class="secret">${esc(hook)}</div>
+      ${P.repo_full_name ? "" : `<div class="hint" style="margin-top:8px">⚠ This project has no "owner/repo" set, so webhooks cannot be matched to it. Recreate it with the repo name filled in.</div>`}
+    </div>
+    <div class="card" style="border-color:#4a2a30">
+      <h3 style="color:var(--bad)">Delete project</h3>
+      <div class="muted" style="font-size:13px;margin:6px 0 12px">Stops every environment, deletes its namespace, images and history.</div>
+      <button class="danger" onclick="deleteProject()">Delete ${esc(P.name)}…</button>
+    </div>`;
+}
+async function saveSettings() {
+  const body = { production_branch: $("s-branch").value.trim(), port: +$("s-port").value, health_path: $("s-health").value.trim(),
+                 cpu_limit_milli: +$("s-cpu").value, mem_limit_mb: +$("s-mem").value, rollout_timeout_s: +$("s-to").value };
+  try { P = { ...P, ...(await api(`/projects/${CURRENT}`, { method: "PATCH", body: JSON.stringify(body) })) }; toast("Settings saved", "ok"); }
+  catch (e) { toast(e.message, "err"); }
+}
+function deleteProject() {
+  modal(`<h3>Delete ${esc(P.name)}?</h3>
+    <div class="muted" style="margin:8px 0">This takes down every live URL for this project. Type <b class="mono">${esc(P.name)}</b> to confirm.</div>
+    <input id="confirm-name" autocomplete="off">
+    <div class="foot"><button onclick="closeModal()">Cancel</button><button class="danger" id="del-go" disabled onclick="doDelete()">Delete project</button></div>`);
+  $("confirm-name").addEventListener("input", e => $("del-go").disabled = e.target.value !== P.name);
+}
+async function doDelete() {
+  try { await api(`/projects/${CURRENT}`, { method: "DELETE" }); closeModal(); toast(`${P.name} is being torn down`); renderHome(); }
+  catch (e) { toast(e.message, "err"); }
+}
+
+// ---------------------------------------------------------------- modals
+function modal(html) {
+  $("modal-root").innerHTML = `<div class="scrim" onclick="if(event.target===this)closeModal()"><div class="modal">${html}</div></div>`;
+  setTimeout(() => $("modal-root").querySelector("input")?.focus(), 30);
+}
+function closeModal() { $("modal-root").innerHTML = ""; }
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+function openNewProject() {
+  modal(`<h3>New project</h3><div class="muted" style="font-size:13px">Orbit clones the repo, builds it, and serves it at <span class="mono">&lt;name&gt;.${esc(location.hostname)}</span>.</div>
+    <form onsubmit="event.preventDefault(); createProject()">
+      <label>Name</label><input id="np-name" placeholder="my-app" autocomplete="off" pattern="[a-z0-9-]+" required>
+      <div class="hint">Lowercase letters, numbers and dashes. Becomes the subdomain.</div>
+      <label>Git repository (https)</label><input id="np-repo" placeholder="https://github.com/you/my-app.git" required>
+      ${ME?.is_admin ? `<div class="hint">Admins can also use <span class="mono">dir:/app/samples/hello-node</span> to try a built-in sample.</div>` : ""}
+      <label>GitHub repo name, for deploy-on-push (optional)</label><input id="np-full" placeholder="you/my-app">
+      <div class="row2">
+        <div><label>Branch</label><input id="np-branch" value="main"></div>
+        <div><label>Subfolder (monorepo, optional)</label><input id="np-root" placeholder="apps/web"></div>
+      </div>
+      <div class="row2">
+        <div><label>Port</label><input id="np-port" type="number" value="8080"><div class="hint">Orbit sets $PORT to this.</div></div>
+        <div><label>Health check path</label><input id="np-health" value="/"><div class="hint">Must return 2xx/3xx when ready.</div></div>
+      </div>
+      <div class="foot"><button type="button" onclick="closeModal()">Cancel</button><button class="primary" type="submit" id="np-go">Create and deploy</button></div>
+    </form>`);
+}
+async function createProject() {
+  const v = id => $(id).value.trim();
+  $("np-go").disabled = true;
+  try {
+    const p = await api("/projects", { method: "POST", body: JSON.stringify({
+      name: v("np-name"), repo_url: v("np-repo"), repo_full_name: v("np-full") || null, production_branch: v("np-branch") || "main",
+      root_dir: v("np-root"), port: parseInt(v("np-port") || "8080"), health_path: v("np-health") || "/" }) });
+    closeModal(); toast(`Created ${p.name}`, "ok");
+    CURRENT = null; await openProject(p.id); deploy();
+  } catch (e) { toast(e.message, "err"); $("np-go").disabled = false; }
+}
+
+async function openTokens() {
+  const list = await api("/tokens");
+  modal(`<h3>API tokens</h3><div class="muted" style="font-size:13px">For scripts and CI: send <span class="mono">Authorization: Bearer &lt;token&gt;</span>. Orbit stores only a hash.</div>
+    <div style="margin-top:12px">${list.map(t => `<div class="kv"><span class="k">${esc(t.name)}</span>
+      <span class="faint" style="font-size:12px">${t.last_used_at ? "used " + ago(t.last_used_at) : "never used"}</span>
+      <button class="sm danger" onclick="delToken(${t.id})">Revoke</button></div>`).join("") || `<div class="faint">No tokens yet.</div>`}</div>
+    <form onsubmit="event.preventDefault(); newToken()" style="display:flex;gap:8px;margin-top:14px">
+      <input id="tk-name" placeholder="name, e.g. ci" autocomplete="off"><button class="primary" type="submit">Create</button></form>
+    <div id="tk-out"></div>
+    <div class="foot"><button onclick="closeModal()">Done</button></div>`);
+}
+async function newToken() {
+  const name = $("tk-name").value.trim(); if (!name) return;
+  try { const t = await api("/tokens", { method: "POST", body: JSON.stringify({ name }) });
+        $("tk-out").innerHTML = `<label>Copy it now. It will not be shown again.</label><div class="secret">${esc(t.token)}</div>`; }
+  catch (e) { toast(e.message, "err"); }
+}
+async function delToken(id) { await api(`/tokens/${id}`, { method: "DELETE" }).catch(e => toast(e.message, "err")); openTokens(); }
+
+window.addEventListener("hashchange", () => {
+  const id = parseInt(location.hash.slice(1));
+  if (ME && id && id !== CURRENT && PROJECTS.some(p => p.id === id)) openProject(id);
+});
+boot();
 </script>
 </body>
 </html>

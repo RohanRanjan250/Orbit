@@ -95,3 +95,13 @@ def test_write_rate_limit(api, monkeypatch):
     monkeypatch.setitem(ratelimit.LIMITS, "write", (3, 60))
     codes = [api.post("/api/v1/tokens", headers=H, json={"name": f"t{i}"}).status_code for i in range(5)]
     assert codes[:3] == [201, 201, 201] and codes[3:] == [429, 429]
+
+
+def test_token_login_sets_session_cookie(api):
+    from orbit import logs
+    logs.r().flushdb()
+    assert api.post("/api/v1/auth/token-login", json={"token": "wrong-token-123"}).status_code == 401
+    r = api.post("/api/v1/auth/token-login", json={"token": "test-token"})
+    assert r.status_code == 204 and "orbit_session" in r.cookies
+    api.headers.pop("Authorization", None)
+    assert api.get("/api/v1/auth/me").json()["login"] == "admin"

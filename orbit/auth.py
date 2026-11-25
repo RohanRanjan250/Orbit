@@ -53,16 +53,20 @@ def create_api_token(user_id: int, name: str) -> str:
     return raw
 
 
+def resolve_token(bearer: str) -> User | None:
+    if config.API_TOKEN and hmac.compare_digest(bearer, config.API_TOKEN):
+        return admin_user()
+    with db.pool().connection() as c:
+        r = c.execute("""UPDATE api_tokens t SET last_used_at = now() FROM users u
+                         WHERE t.token_hash = %s AND u.id = t.user_id RETURNING u.*""", (_h(bearer),)).fetchone()
+    return _row_to_user(r) if r else None
+
+
 def resolve(request: Request) -> User | None:
     bearer = (request.headers.get("authorization") or "").removeprefix("Bearer ").strip()
     bearer = bearer or request.query_params.get("token", "")
     if bearer:
-        if config.API_TOKEN and hmac.compare_digest(bearer, config.API_TOKEN):
-            return admin_user()
-        with db.pool().connection() as c:
-            r = c.execute("""UPDATE api_tokens t SET last_used_at = now() FROM users u
-                             WHERE t.token_hash = %s AND u.id = t.user_id RETURNING u.*""", (_h(bearer),)).fetchone()
-        return _row_to_user(r) if r else None
+        return resolve_token(bearer)
     raw = request.cookies.get(SESSION_COOKIE)
     if raw:
         with db.pool().connection() as c:
