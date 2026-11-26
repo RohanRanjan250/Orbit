@@ -14,6 +14,7 @@ def api(clean, monkeypatch):
     monkeypatch.setattr(config, "WEBHOOK_SECRET", "whsec")
     monkeypatch.setattr(config, "SECRET_KEY", "Zm9yLXRlc3RzLW9ubHktMzItYnl0ZXMtbG9uZy0xMjM=")
     monkeypatch.setattr(config, "COOKIE_SECURE", False)
+    monkeypatch.setattr(config, "DEV_LOGIN", False)  # independent of the developer's .env
     with clean.pool().connection() as c:
         c.execute("DELETE FROM users WHERE login <> 'admin'")
         c.execute("TRUNCATE sessions, api_tokens, github_installations")
