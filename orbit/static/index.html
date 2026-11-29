@@ -256,7 +256,7 @@ const badge = s => `<span class="badge ${esc(s)}"><span class="dot ${esc(s)}"></
 const short = sha => esc((sha || "").slice(0, 7));
 
 // ---------------------------------------------------------------- auth
-let ME = null;
+let ME = null, CFG = {};
 function showSignin() {
   $("app").classList.add("hidden"); $("signin").classList.remove("hidden");
   api("/auth/config").then(c => {
@@ -267,6 +267,7 @@ function showSignin() {
 }
 async function boot() {
   try { ME = await api("/auth/me"); } catch { return showSignin(); }
+  CFG = await api("/auth/config").catch(() => ({}));
   $("signin").classList.add("hidden"); $("app").classList.remove("hidden");
   $("me-login").textContent = ME.login;
   $("me-av").innerHTML = ME.avatar_url ? `<img src="${esc(ME.avatar_url)}" alt="">` : esc(ME.login[0].toUpperCase());
@@ -503,7 +504,7 @@ async function loadDiagnosis(id, d, tries = 0) {
   const rows = await api(`/deployments/${id}/diagnosis`).catch(() => []);
   const el = $("diag"); if (!el || SEL !== id) return;
   const rule = rows.find(r => r.source === "rules"), ai = rows.find(r => r.source === "llm");
-  const waitingAI = !ai && tries < 30;
+  const waitingAI = !ai && tries < 30 && CFG.ai_doctor;
   const col = (r, title, icon) => r ? `
       <div>
         <div class="src">${icon} ${title}</div>
@@ -522,7 +523,7 @@ async function loadDiagnosis(id, d, tries = 0) {
       <div class="dx">
         ${col(rule, "Rule baseline", "▤") || `<div class="muted">Running rules…</div>`}
         ${col(ai, "AI diagnosis · " + esc(ai?.model || ""), "✦") ||
-          `<div class="muted">${waitingAI ? "✦ AI is reading the logs, events and repo…" : "✦ No AI diagnosis for this deploy (the model is not configured or out of credits). The rule baseline is shown."}</div>`}
+          `<div class="muted">${waitingAI ? "✦ AI is reading the logs, events and repo…" : CFG.ai_doctor ? "✦ No AI diagnosis for this deploy (the model call failed). The rule baseline is shown." : "✦ AI diagnosis is off on this server (no Anthropic API key). The rule baseline is shown."}</div>`}
       </div>
       ${ai ? `<div style="padding:10px 16px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center" id="fb">
         <span class="muted" style="font-size:13px">Was the AI right?</span>

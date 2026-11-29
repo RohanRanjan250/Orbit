@@ -49,7 +49,7 @@ def _callback_url(request: Request) -> str:
 
 @app.get("/api/v1/auth/config")
 def auth_config():
-    return {"github": github.oauth_enabled(), "dev_login": config.DEV_LOGIN,
+    return {"github": github.oauth_enabled(), "dev_login": config.DEV_LOGIN, "ai_doctor": bool(config.ANTHROPIC_API_KEY),
             "github_app_install_url": github.install_url()}
 
 
