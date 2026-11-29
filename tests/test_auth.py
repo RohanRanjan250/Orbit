@@ -106,3 +106,37 @@ def test_token_login_sets_session_cookie(api):
     assert r.status_code == 204 and "orbit_session" in r.cookies
     api.headers.pop("Authorization", None)
     assert api.get("/api/v1/auth/me").json()["login"] == "admin"
+
+
+def test_oauth_callback_signs_in_allowed_admin(api, monkeypatch):
+    from orbit import config, github
+    monkeypatch.setattr(config, "GITHUB_CLIENT_ID", "cid")
+    monkeypatch.setattr(config, "GITHUB_CLIENT_SECRET", "csecret")
+    monkeypatch.setattr(config, "ALLOWED_USERS", {"octo"})
+    monkeypatch.setattr(config, "ADMIN_USERS", {"octo"})
+    monkeypatch.setattr(config, "PUBLIC_SCHEME", "https")
+    monkeypatch.setattr(config, "DOMAIN", "orbit.example")
+    monkeypatch.setattr(config, "PUBLIC_PORT_SUFFIX", "")
+    seen = {}
+
+    def fake_exchange(code, redirect_uri):
+        seen["redirect_uri"] = redirect_uri
+        return {"id": 4242, "login": "Octo", "avatar_url": None}
+    monkeypatch.setattr(github, "exchange_code", fake_exchange)
+
+    login = api.get("/api/v1/auth/github/login", follow_redirects=False)
+    assert login.status_code in (302, 307)
+    assert "redirect_uri=https%3A%2F%2Forbit.example%2Fapi%2Fv1%2Fauth%2Fgithub%2Fcallback" in login.headers["location"]
+    state = login.cookies["orbit_oauth_state"]
+    api.cookies.set("orbit_oauth_state", state)
+    cb = api.get(f"/api/v1/auth/github/callback?code=abc&state={state}", follow_redirects=False)
+    assert cb.status_code in (302, 307) and "orbit_session" in cb.cookies
+    assert seen["redirect_uri"] == "https://orbit.example/api/v1/auth/github/callback"
+    api.headers.pop("Authorization", None)
+    me = api.get("/api/v1/auth/me").json()
+    assert me["login"] == "Octo" and me["is_admin"] is True
+
+    monkeypatch.setattr(config, "ALLOWED_USERS", set())
+    monkeypatch.setattr(github, "exchange_code", lambda c, r: {"id": 99, "login": "stranger"})
+    api.cookies.set("orbit_oauth_state", state)
+    assert api.get(f"/api/v1/auth/github/callback?code=abc&state={state}", follow_redirects=False).status_code == 403

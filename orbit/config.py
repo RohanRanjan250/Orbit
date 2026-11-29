@@ -35,6 +35,8 @@ GITHUB_APP_SLUG = os.environ.get("GITHUB_APP_SLUG", "")
 GITHUB_APP_PRIVATE_KEY = os.environ.get("GITHUB_APP_PRIVATE_KEY", "")
 GITHUB_API = os.environ.get("GITHUB_API", "https://api.github.com")
 ALLOWED_USERS = {u.strip().lower() for u in os.environ.get("ORBIT_ALLOWED_USERS", "").split(",") if u.strip()}
+# GitHub logins that become admins (see every project) when they sign in.
+ADMIN_USERS = {u.strip().lower() for u in os.environ.get("ORBIT_ADMIN_USERS", "").split(",") if u.strip()}
 DEV_LOGIN = os.environ.get("ORBIT_DEV_LOGIN", "") == "1"
 SESSION_DAYS = 14
 COOKIE_SECURE = os.environ.get("ORBIT_COOKIE_SECURE", "true") == "true"

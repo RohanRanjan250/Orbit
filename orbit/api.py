@@ -42,7 +42,9 @@ def writes(request: Request, user: User = Depends(current_user)) -> User:
 # --- auth ----------------------------------------------------------------------------------
 
 def _callback_url(request: Request) -> str:
-    return str(request.url_for("github_callback"))
+    # Built from config, not the request: behind Cloudflare/nginx the API only sees plain http, and GitHub
+    # rejects a redirect_uri that differs from the registered callback by even the scheme.
+    return f"{config.PUBLIC_SCHEME}://{config.DOMAIN}{config.PUBLIC_PORT_SUFFIX}/api/v1/auth/github/callback"
 
 
 @app.get("/api/v1/auth/config")
@@ -74,9 +76,11 @@ def github_callback(request: Request, code: str = "", state: str = ""):
         raise HTTPException(403, f"{login} is not on this Orbit's allow-list")
     with conn() as c:
         user = c.execute(
-            """INSERT INTO users (github_id, login, avatar_url) VALUES (%s, %s, %s)
-               ON CONFLICT (github_id) DO UPDATE SET login = EXCLUDED.login, avatar_url = EXCLUDED.avatar_url
-               RETURNING id""", (profile["id"], login, profile.get("avatar_url"))).fetchone()
+            """INSERT INTO users (github_id, login, avatar_url, is_admin) VALUES (%s, %s, %s, %s)
+               ON CONFLICT (github_id) DO UPDATE SET login = EXCLUDED.login, avatar_url = EXCLUDED.avatar_url,
+                                                    is_admin = EXCLUDED.is_admin
+               RETURNING id""", (profile["id"], login, profile.get("avatar_url"),
+                                 login.lower() in config.ADMIN_USERS)).fetchone()
         # Link any app installation this person made before signing in.
         c.execute("UPDATE github_installations SET owner_user_id = %s WHERE lower(account_login) = lower(%s) "
                   "AND owner_user_id IS NULL", (user["id"], login))

@@ -61,6 +61,7 @@ $K -n orbit-system create secret generic orbit-env --dry-run=client -o yaml \
   --from-literal=GITHUB_APP_SLUG="${GITHUB_APP_SLUG:-}" \
   --from-literal=GITHUB_APP_PRIVATE_KEY="$( [ -n "${GITHUB_APP_PRIVATE_KEY_FILE:-}" ] && cat "$GITHUB_APP_PRIVATE_KEY_FILE" || true)" \
   --from-literal=ORBIT_ALLOWED_USERS="${ORBIT_ALLOWED_USERS:-}" \
+  --from-literal=ORBIT_ADMIN_USERS="${ORBIT_ADMIN_USERS:-}" \
   --from-literal=ORBIT_DEV_LOGIN="${ORBIT_DEV_LOGIN:-}" \
   | $K apply -f - >/dev/null
 

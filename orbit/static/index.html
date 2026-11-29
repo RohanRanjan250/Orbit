@@ -596,7 +596,10 @@ function renderSettings() {
       <div style="margin-top:16px"><button class="primary" onclick="saveSettings()">Save changes</button>
         <span class="hint" style="margin-left:8px">Applies on the next deploy.</span></div>
     </div>
-    <div class="card">
+    ${P.installation_id ? `<div class="card"><h3>Deploy on push</h3>
+      <div class="muted" style="font-size:13px;margin-top:6px">✓ Connected through the Orbit GitHub App. Every push to
+      <b>${esc(P.production_branch)}</b> deploys production; other branches get preview URLs. Nothing to set up.</div></div>` : ""}
+    <div class="card ${P.installation_id ? "hidden" : ""}">
       <h3>Deploy on push (GitHub webhook)</h3>
       <div class="muted" style="font-size:13px;margin:6px 0 12px">In the repo: Settings → Webhooks → Add webhook. Content type <span class="mono">application/json</span>,
         secret = <span class="mono">GITHUB_WEBHOOK_SECRET</span> from the server's .env, events: <i>push</i>. Pushes to
@@ -636,12 +639,30 @@ function modal(html) {
 function closeModal() { $("modal-root").innerHTML = ""; }
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
-function openNewProject() {
+let GH = null, PICKED = null;
+async function openNewProject() {
+  PICKED = null;
+  GH = await api("/github/repos").catch(() => null);
+  const repos = (GH?.installations || []).flatMap(i => (i.repos || []).map(r => ({ ...r, installation_id: i.installation_id })));
+  const ghBlock = !GH?.install_url ? "" : repos.length ? `
+      <label>Import from GitHub</label>
+      <select id="np-gh" onchange="pickRepo(this.value)">
+        <option value="">Choose a repository…</option>
+        ${repos.map((r, i) => `<option value="${i}">${esc(r.full_name)}${r.private ? "  🔒" : ""}</option>`).join("")}
+      </select>
+      <div class="hint">Missing a repo? <a href="${esc(GH.install_url)}">Give Orbit access to more repos</a>.</div>
+      <div class="divider">or paste a public URL</div>` : `
+      <div class="card" style="margin-top:14px;display:flex;align-items:center;gap:12px">
+        <div style="flex:1"><b>Connect GitHub</b><div class="muted" style="font-size:13px">Pick repos from a list, deploy private repos, and deploy on every push. No webhook setup.</div></div>
+        <a href="${esc(GH.install_url)}"><button type="button" class="primary">Connect</button></a></div>
+      <div class="divider">or paste a public URL</div>`;
+  window._repos = repos;
   modal(`<h3>New project</h3><div class="muted" style="font-size:13px">Orbit clones the repo, builds it, and serves it at <span class="mono">&lt;name&gt;.${esc(location.hostname)}</span>.</div>
+    ${ghBlock}
     <form onsubmit="event.preventDefault(); createProject()">
       <label>Name</label><input id="np-name" placeholder="my-app" autocomplete="off" pattern="[a-z0-9-]+" required>
       <div class="hint">Lowercase letters, numbers and dashes. Becomes the subdomain.</div>
-      <label>Git repository (https)</label><input id="np-repo" placeholder="https://github.com/you/my-app.git" required>
+      <label>Git repository (https)</label><input id="np-repo" placeholder="https://github.com/you/my-app.git">
       ${ME?.is_admin ? `<div class="hint">Admins can also use <span class="mono">dir:/app/samples/hello-node</span> to try a built-in sample.</div>` : ""}
       <label>GitHub repo name, for deploy-on-push (optional)</label><input id="np-full" placeholder="you/my-app">
       <div class="row2">
@@ -655,12 +676,21 @@ function openNewProject() {
       <div class="foot"><button type="button" onclick="closeModal()">Cancel</button><button class="primary" type="submit" id="np-go">Create and deploy</button></div>
     </form>`);
 }
+function pickRepo(i) {
+  PICKED = i === "" ? null : window._repos[+i];
+  if (!PICKED) { $("np-repo").disabled = $("np-full").disabled = false; return; }
+  $("np-repo").value = PICKED.clone_url; $("np-full").value = PICKED.full_name;
+  $("np-repo").disabled = $("np-full").disabled = true;
+  $("np-branch").value = PICKED.default_branch || "main";
+  if (!$("np-name").value) $("np-name").value = PICKED.full_name.split("/")[1].toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+}
 async function createProject() {
   const v = id => $(id).value.trim();
   $("np-go").disabled = true;
   try {
     const p = await api("/projects", { method: "POST", body: JSON.stringify({
-      name: v("np-name"), repo_url: v("np-repo"), repo_full_name: v("np-full") || null, production_branch: v("np-branch") || "main",
+      name: v("np-name"), repo_url: PICKED ? null : v("np-repo"), repo_full_name: v("np-full") || null,
+      installation_id: PICKED ? PICKED.installation_id : null, production_branch: v("np-branch") || "main",
       root_dir: v("np-root"), port: parseInt(v("np-port") || "8080"), health_path: v("np-health") || "/" }) });
     closeModal(); toast(`Created ${p.name}`, "ok");
     CURRENT = null; await openProject(p.id); deploy();
