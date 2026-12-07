@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Is Meraya still healthy? Checks through Cloudflare (what customers see) and on the origin itself.
 set -u
-H=<vps-ip>
+: "${VPS:?set VPS=root@<your-vps-ip>}"
 ok=1
 for url in https://meraya.co.in/ https://www.meraya.co.in/ https://api.meraya.co.in/get_all_products; do
   code=$(curl -s -o /dev/null -m 15 -w "%{http_code} %{time_total}s" "$url")
   echo "edge   $url -> $code"; [[ $code == 200* ]] || ok=0
 done
-ssh -o BatchMode=yes -p 22 root@$H '
+ssh -o BatchMode=yes -p 22 "$VPS" '
   for h in meraya.co.in api.meraya.co.in; do
     p=/; [ $h = api.meraya.co.in ] && p=/get_all_products
     printf "origin %s -> " $h; curl -sk -o /dev/null -m 10 -w "%{http_code}\n" --resolve $h:443:127.0.0.1 https://$h$p
