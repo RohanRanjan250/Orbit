@@ -139,3 +139,6 @@ CREATE INDEX IF NOT EXISTS projects_owner ON projects (owner_id);
 CREATE INDEX IF NOT EXISTS projects_repo ON projects (repo_full_name);
 
 ALTER TABLE diagnoses ADD COLUMN IF NOT EXISTS tool_calls INT;
+
+-- Set when the cleanup job deleted the image from the registry: such a deploy can't be rolled back to.
+ALTER TABLE deployments ADD COLUMN IF NOT EXISTS image_pruned_at TIMESTAMPTZ;

@@ -11,6 +11,8 @@ DIAGNOSES = Counter("orbit_diagnoses_total", "Diagnoses by source and category",
 DIAGNOSIS_SECONDS = Histogram("orbit_diagnosis_seconds", "Doctor latency", ["source"])
 WEBHOOKS = Counter("orbit_webhooks_total", "Webhook deliveries", ["result"])
 
+CLEANUP = Counter("orbit_cleanup_total", "Things the cleanup job removed", ["kind"])
+
 
 def serve_worker_metrics(port: int = 9100) -> None:
     start_http_server(port)

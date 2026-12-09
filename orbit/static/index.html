@@ -407,7 +407,7 @@ function renderDeployments() {
         <td class="mono">${fmtS(secs(d.queued_at, d.live_at))}</td>
         <td class="muted" title="${esc(d.queued_at)}">${ago(d.queued_at)}</td>
         <td class="actions">
-          ${d.status === "replaced" && d.image_id ? `<button class="sm" onclick="event.stopPropagation();rollback(${d.id})">↺ Roll back to this</button>` : ""}
+          ${d.status === "replaced" && d.image_id && !d.image_pruned_at ? `<button class="sm" onclick="event.stopPropagation();rollback(${d.id})">↺ Roll back to this</button>` : ""}
           ${["queued", "building"].includes(d.status) ? `<button class="sm danger" onclick="event.stopPropagation();cancelDep(${d.id})">Cancel</button>` : ""}
         </td>
       </tr>`).join("")}</tbody></table>

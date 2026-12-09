@@ -12,7 +12,7 @@ import traceback
 
 import psycopg
 
-from . import backends, config, db, doctor, jobqueue, logs, metrics, states
+from . import backends, cleanup, config, db, doctor, jobqueue, logs, metrics, states
 from .detect import detect
 from .util import decrypt, hostname_for, redact
 
@@ -310,12 +310,20 @@ def main() -> None:
     metrics.serve_worker_metrics()
     print(f"[worker] {WORKER_ID} started")
     last_reap = 0.0
+    next_cleanup = time.monotonic() + 60   # first pass a minute after start, then every INTERVAL_S
+    registry = cleanup.registry_client()
     while True:
         if time.monotonic() - last_reap > 10:
             last_reap = time.monotonic()
             try:
                 reap_once()
                 recover_orphans()
+            except Exception:
+                traceback.print_exc()
+        if time.monotonic() > next_cleanup:
+            next_cleanup = time.monotonic() + cleanup.INTERVAL_S
+            try:
+                cleanup.run_once(conn, registry)
             except Exception:
                 traceback.print_exc()
         with conn() as c:

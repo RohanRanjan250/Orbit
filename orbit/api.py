@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse,
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
-from . import appmetrics, config, db, github, jobqueue, logs, metrics, ratelimit, states
+from . import appmetrics, cleanup, config, db, github, jobqueue, logs, metrics, ratelimit, states
 from .auth import SESSION_COOKIE, User, create_api_token, create_session, current_user, end_session, set_session_cookie
 from .auth import resolve_token as auth_resolve_token
 from .doctor import cost_usd
@@ -372,7 +372,7 @@ def list_deployments(pid: int, limit: int = 20, before: int | None = None, user:
         return c.execute(
             """SELECT id, project_id, environment, branch, commit_sha, commit_message, trigger, status, image_id,
                       rollback_of, url, failure_phase, failure_detail, queued_at, build_started_at,
-                      build_finished_at, live_at, finished_at
+                      build_finished_at, live_at, finished_at, image_pruned_at
                FROM deployments WHERE project_id = %s AND (%s::bigint IS NULL OR id < %s)
                ORDER BY id DESC LIMIT %s""", (pid, before, before, min(limit, 100))).fetchall()
 
@@ -409,6 +409,8 @@ def rollback(did: int, user: User = Depends(writes)):
         d = owned_deployment(c, did, user)
         if not d["image_id"] or d["status"] not in ("live", "replaced"):
             raise HTTPException(409, "can only roll back to a deployment that went live")
+        if d.get("image_pruned_at"):
+            raise HTTPException(409, "this deployment's image was cleaned up; deploy its commit again instead")
         p = owned(c, d["project_id"], user)
         return create_deployment(c, p, d["branch"], "rollback", d["commit_sha"],
                                  f"rollback to #{did}: {d['commit_message'] or ''}", rollback_of=did)
@@ -537,9 +539,7 @@ def teardown_preview(c, project, branch: str):
     env = environment_for(branch, project["production_branch"])
     if env == "production":
         return {"project": project["name"], "skipped": "production branch"}
-    c.execute("""UPDATE deployments SET status = 'replaced', finished_at = now()
-                 WHERE project_id = %s AND environment = %s AND status = 'live'""", (project["id"], env))
-    jobqueue.enqueue(c, "teardown", None, {"project": project["name"], "environment": env})
+    cleanup.retire_preview(c, project, env)
     return {"project": project["name"], "teardown": env}
 
 
