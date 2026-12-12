@@ -27,6 +27,8 @@ PG = _pg_available()
 
 @pytest.fixture(scope="session")
 def database():
+    if not PG and os.environ.get("CI"):
+        pytest.fail("Postgres not reachable in CI: integration tests must run, not skip")
     if not PG:
         pytest.skip("Postgres not reachable; run tests with `docker compose run --rm api pytest`")
     with psycopg.connect(BASE, autocommit=True) as c:
