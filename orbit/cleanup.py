@@ -69,15 +69,25 @@ def keep_digests(c, keep: int = KEEP_IMAGES) -> set[str]:
     return {d for d in (digest_of(r["image_id"]) for r in rows) if d}
 
 
+def _paged(http: httpx.Client, url: str, key: str) -> list[str]:
+    """Registry list endpoints return at most n items (the registry caps n at 1000) and a Link header."""
+    out: list[str] = []
+    while url:
+        r = http.get(url).raise_for_status()
+        out += r.json().get(key) or []
+        url = r.links.get("next", {}).get("url")
+    return out
+
+
 def prune_registry(c, http: httpx.Client, keep: int = KEEP_IMAGES) -> list[str]:
     """Delete manifests of orbit/* images nothing needs. Returns the deleted '<repo>@<digest>' refs."""
     keep_set = keep_digests(c, keep)
-    repos = http.get("/v2/_catalog", params={"n": 10000}).raise_for_status().json().get("repositories") or []
+    repos = _paged(http, "/v2/_catalog?n=1000", "repositories")
     deleted = []
     for repo in repos:
         if not repo.startswith("orbit/"):
             continue
-        tags = http.get(f"/v2/{repo}/tags/list").raise_for_status().json().get("tags") or []
+        tags = _paged(http, f"/v2/{repo}/tags/list?n=1000", "tags")
         for tag in tags:
             m = TAG_RE.match(tag)
             if not m:

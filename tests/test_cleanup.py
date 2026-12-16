@@ -45,8 +45,12 @@ class FakeRegistry:
 
     def handler(self, req: httpx.Request) -> httpx.Response:
         path = req.url.path
-        if path == "/v2/_catalog":
-            return httpx.Response(200, json={"repositories": ["orbit/demo", "other/thing"]})
+        if path == "/v2/_catalog":   # two pages, like a registry with more repos than n
+            assert int(req.url.params["n"]) <= 1000, "registry rejects n > 1000"
+            if req.url.params.get("last") == "orbit/demo":
+                return httpx.Response(200, json={"repositories": ["other/thing"]})
+            return httpx.Response(200, json={"repositories": ["orbit/demo"]},
+                                  headers={"Link": '</v2/_catalog?last=orbit/demo&n=1>; rel="next"'})
         if path == "/v2/orbit/demo/tags/list":
             return httpx.Response(200, json={"name": "orbit/demo", "tags": list(self.tags)})
         ref = path.rsplit("/", 1)[1]

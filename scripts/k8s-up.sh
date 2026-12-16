@@ -72,4 +72,24 @@ $K -n orbit-system rollout status statefulset/postgres --timeout=180s
 $K -n orbit-system rollout status deploy/api --timeout=180s
 $K -n orbit-system rollout status deploy/worker --timeout=180s
 $K -n orbit-builds rollout status deploy/buildkitd --timeout=180s
+
+if [ "${ORBIT_MONITORING:-1}" = 1 ]; then
+  echo "==> monitoring: Prometheus + Grafana"
+  O=deploy/k8s/observability
+  hash() { cat "$@" | python3 -c "import hashlib,sys;print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest()[:12])"; }
+  export PROM_CONFIG_HASH=$(hash $O/prometheus.yaml)
+  export GRAFANA_CONFIG_HASH=$(hash $O/grafana.yaml $O/orbit-dashboard.json)
+  render < $O/prometheus.yaml | $K apply -f - >/dev/null
+  # The admin password is generated once and kept in the cluster; it is never written to the repo.
+  $K -n orbit-observability get secret grafana-admin >/dev/null 2>&1 || \
+    $K -n orbit-observability create secret generic grafana-admin \
+      --from-literal=password="$(openssl rand -base64 24 | tr -d '/+=')" >/dev/null
+  $K -n orbit-observability create configmap grafana-dashboards --from-file=orbit.json=$O/orbit-dashboard.json \
+    --dry-run=client -o yaml | $K apply -f - >/dev/null
+  render < $O/grafana.yaml | $K apply -f - >/dev/null
+  $K -n orbit-observability rollout status deploy/prometheus --timeout=180s
+  $K -n orbit-observability rollout status deploy/grafana --timeout=180s
+  echo "Grafana: ${ORBIT_PUBLIC_SCHEME}://grafana.${ORBIT_DOMAIN} (user admin; password:" \
+       "$K -n orbit-observability get secret grafana-admin -o jsonpath='{.data.password}' | base64 -d)"
+fi
 echo "Orbit is up: ${ORBIT_PUBLIC_SCHEME}://${ORBIT_DOMAIN}"
