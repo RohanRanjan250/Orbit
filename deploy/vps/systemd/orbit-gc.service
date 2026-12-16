@@ -1,0 +1,9 @@
+[Unit]
+Description=Orbit disk cleanup (registry blobs, unused images, build cache)
+After=k3s.service orbit-backup.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/orbit/deploy/vps/orbit-gc.sh
+Nice=19
+IOSchedulingClass=idle

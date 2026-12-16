@@ -4,7 +4,7 @@
 2. Registry images that nothing can roll back to any more are deleted. Kept: every live image, the
    newest ORBIT_KEEP_IMAGES (default 5) that went live per project and environment, and anything an
    unfinished deploy or rollback still needs. Deleting a manifest only unlinks it; the blobs are freed
-   by `registry garbage-collect`, which deploy/vps/orbit-maintenance.sh runs on the host.
+   by `registry garbage-collect`, which deploy/vps/orbit-gc.sh runs on the host.
 
 Only one worker runs a pass at a time (a transaction-scoped advisory lock), and every step is safe to
 repeat, so a pass that dies halfway is simply finished by the next one.

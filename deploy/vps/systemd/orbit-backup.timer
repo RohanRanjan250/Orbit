@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly Orbit Postgres backup
+
+[Timer]
+# 21:30 UTC is 03:00 in India, Meraya's quietest hour
+OnCalendar=*-*-* 21:30:00 UTC
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

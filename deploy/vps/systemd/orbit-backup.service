@@ -1,0 +1,9 @@
+[Unit]
+Description=Orbit Postgres backup (keeps 7, restore-checked)
+After=k3s.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/orbit/deploy/vps/orbit-backup.sh
+Nice=19
+IOSchedulingClass=idle
