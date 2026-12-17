@@ -16,6 +16,14 @@ def _q(expr: str):
     return None if v != v else v  # NaN -> None
 
 
+def service_selector(project: str, environment: str) -> str:
+    """Traefik names a CRD service <namespace>-<route>-<hash>@kubernetescrd (older versions used the port
+    instead of a hash). PromQL regexes are anchored, and the hash or port is hex with no dash, so
+    project "foo" never matches project "foo-web" or another environment's routes."""
+    from .backends.k8s import env_name, ns_name
+    return f'service=~"{ns_name(project)}-{env_name(environment)}-[0-9a-f]+@kubernetescrd"'
+
+
 def summary(project: str, environment: str, window: str = "5m") -> dict:
     if not PROM:
         return {"available": False, "reason": "Prometheus not configured"}
@@ -23,7 +31,7 @@ def summary(project: str, environment: str, window: str = "5m") -> dict:
         window = "5m"
     from .backends.k8s import env_name, ns_name
     ns, en = ns_name(project), env_name(environment)
-    svc = f'service=~"{ns}-{en}-80@kubernetescrd"'
+    svc = service_selector(project, environment)
     try:
         rps = _q(f"sum(rate(traefik_service_requests_total{{{svc}}}[{window}]))")
         err = _q(f'sum(rate(traefik_service_requests_total{{{svc},code=~"5.."}}[{window}]))')

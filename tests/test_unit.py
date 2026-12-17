@@ -103,3 +103,20 @@ def _ev(phase, detail, build="", rt=""):
 ])
 def test_rule_baseline(ev, cat):
     assert doctor.rules(ev).category == cat
+
+
+def test_traefik_service_selector_matches_only_its_own_app():
+    import re
+    from orbit.appmetrics import service_selector
+
+    def matches(project, env, service):
+        pattern = re.search(r'=~"(.+)"', service_selector(project, env)).group(1)
+        return re.fullmatch(pattern, service) is not None   # PromQL regexes are anchored too
+
+    svc = "app-foo-web-3001966fc9b7f90c5d68@kubernetescrd"
+    assert matches("foo", "production", svc) and not matches("foo", "preview:x", svc)
+    assert matches("foo", "production", "app-foo-web-80@kubernetescrd")   # older Traefik: port, not hash
+    other = "app-foo-web-web-a9b7beef4fde39913b28@kubernetescrd"         # project "foo-web"
+    assert matches("foo-web", "production", other) and not matches("foo", "production", other)
+    branch = "app-foo-pv-a-bead-a9b7beef4fde39913b28@kubernetescrd"      # branch "a-bead"
+    assert matches("foo", "preview:a-bead", branch) and not matches("foo", "preview:a", branch)
