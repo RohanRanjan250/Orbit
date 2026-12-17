@@ -1,8 +1,13 @@
-"""Measure Orbit's headline numbers. Run inside the stack:
+"""Measure Orbit's headline numbers: queue-to-live time, rollback time, and failed requests while
+deploying under constant load. Every number in the README comes from the file this writes.
 
-    docker compose exec api python scripts/bench.py --deploys 10
+Docker (compose):
+    docker compose run --rm -v "$PWD:/app" -e ORBIT_API=http://api:8000/api/v1 api python scripts/bench.py --deploys 20
 
-Writes results/bench.json. Every number in the README comes from this file.
+Kubernetes (on the server, inside the API pod; load goes through k3s Traefik like real traffic):
+    k3s kubectl -n orbit-system exec deploy/api -- env ORBIT_API=http://localhost:8000/api/v1 \
+      ORBIT_EDGE=http://traefik.kube-system.svc.cluster.local ORBIT_SAMPLES=/app/samples \
+      python scripts/bench.py --deploys 20 --runtime k8s --out /tmp/bench-k8s.json
 """
 import argparse
 import json
@@ -16,6 +21,7 @@ import httpx
 
 API = os.environ.get("ORBIT_API", "http://localhost:8000/api/v1")
 EDGE = os.environ.get("ORBIT_EDGE", "http://traefik:80")
+SAMPLES = os.environ.get("ORBIT_SAMPLES", "/samples")
 H = {"Authorization": f"Bearer {os.environ['ORBIT_API_TOKEN']}"}
 c = httpx.Client(base_url=API, headers=H, timeout=30)
 
@@ -24,7 +30,7 @@ def project(name: str, src: str) -> dict:
     for p in c.get("/projects").json():
         if p["name"] == name:
             return p
-    return c.post("/projects", json={"name": name, "repo_url": f"dir:/samples/{src}"}).raise_for_status().json()
+    return c.post("/projects", json={"name": name, "repo_url": f"dir:{SAMPLES}/{src}"}).raise_for_status().json()
 
 
 def wait(dep_id: int, timeout=300) -> dict:
@@ -78,6 +84,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--deploys", type=int, default=10)
     ap.add_argument("--rps", type=int, default=50)
+    ap.add_argument("--runtime", default="docker", help="label recorded in the result")
+    ap.add_argument("--out", default="results/bench.json")
+    ap.add_argument("--delete", action="store_true", help="delete the bench project afterwards")
     args = ap.parse_args()
 
     p = project("bench", "hello-node")
@@ -113,7 +122,12 @@ def main():
     load.stop.set()
     th.join()
 
+    if args.delete:
+        c.delete(f"/projects/{p['id']}")
+
     result = {
+        "runtime": args.runtime,
+        "load_target": f"{EDGE} with Host: {host}",
         "deploys_measured": args.deploys,
         "push_to_live_s": {"p50": round(statistics.median(totals), 2), "p95": round(pct(totals, 95), 2),
                            "max": round(max(totals), 2)},
@@ -124,8 +138,9 @@ def main():
         "zero_downtime": {"requests": load.ok + load.fail, "failed": load.fail, "rps_target": args.rps,
                           "errors": sorted(set(load.errors)), "distinct_versions_seen": len(load.bodies)},
     }
-    out = pathlib.Path("results"); out.mkdir(exist_ok=True)
-    (out / "bench.json").write_text(json.dumps(result, indent=2) + "\n")
+    out = pathlib.Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
 
 
