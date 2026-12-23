@@ -1,0 +1,26 @@
+{
+  "runtime": "k8s",
+  "load_target": "http://traefik.kube-system.svc.cluster.local with Host: bench.ownorbit.tech",
+  "deploys_measured": 20,
+  "push_to_live_s": {
+    "p50": 4.1,
+    "p95": 6.13,
+    "max": 6.92
+  },
+  "warm_build_s": {
+    "p50": 0.51
+  },
+  "cold_first_deploy_s": 7.35,
+  "rollback_s": {
+    "runs": 2,
+    "median": 4.75,
+    "max": 4.84
+  },
+  "zero_downtime": {
+    "requests": 5153,
+    "failed": 0,
+    "rps_target": 50,
+    "errors": [],
+    "distinct_versions_seen": 21
+  }
+}
