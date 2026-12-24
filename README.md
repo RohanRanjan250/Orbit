@@ -206,8 +206,6 @@ The Kubernetes runs of both scripts are described at the top of each file.
 - The AI doctor's accuracy is unmeasured, and the rules were tuned on cases I wrote.
 - The dashboard is one static page with no build step; there are no custom domains per project yet.
 
-[`docs/design.md`](docs/design.md) is the original design.
-
 ## Layout
 
 ```
