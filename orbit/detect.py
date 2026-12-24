@@ -23,10 +23,29 @@ USER 10001
 CMD {cmd}
 """
 
+# busybox httpd's built-in MIME table is short; browsers refuse module scripts sent as octet-stream.
+_SERVE = r"""RUN printf '.js:text/javascript\n.mjs:text/javascript\n.json:application/json\n.svg:image/svg+xml\n.webp:image/webp\n.avif:image/avif\n.ico:image/x-icon\n.woff:font/woff\n.woff2:font/woff2\n.wasm:application/wasm\n.txt:text/plain\n.xml:application/xml\n' > /etc/httpd.conf
+USER 65534
+CMD ["sh", "-c", "httpd -f -v -p ${PORT:-8080} -h /www -c /etc/httpd.conf"]
+"""
+
 STATIC = """FROM busybox:1.36
 COPY . /www
-USER 65534
-CMD ["sh", "-c", "httpd -f -v -p ${PORT:-8080} -h /www"]
+""" + _SERVE
+
+# A package.json with a build script but no start script is a static site (Vite, CRA, Astro...):
+# build it with Node, then serve the output folder from busybox.
+NODE_STATIC = """FROM node:20-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN {install}
+COPY . .
+RUN npm run build
+RUN for d in dist build out; do if [ -f "$d/index.html" ]; then cp -r "$d" /site && exit 0; fi; done; \\
+    echo "npm run build wrote no dist/, build/ or out/ with an index.html" >&2; exit 1
+
+FROM busybox:1.36
+COPY --from=build /site /www
 """
 
 
@@ -40,7 +59,11 @@ def detect(src: pathlib.Path) -> tuple[str, str | None]:
             scripts = json.loads(pkg.read_text()).get("scripts", {})
         except json.JSONDecodeError:
             scripts = {}
-        install = "npm ci" if (src / "package-lock.json").exists() else "npm install --omit=dev"
+        lock = (src / "package-lock.json").exists()
+        if "build" in scripts and "start" not in scripts:
+            # the build tools are usually devDependencies, so install them
+            return "node-static", NODE_STATIC.format(install="npm ci" if lock else "npm install") + _SERVE
+        install = "npm ci" if lock else "npm install --omit=dev"
         build = "RUN npm run build\n" if "build" in scripts else ""
         return "node", NODE.format(install=install, build=build)
     if (src / "requirements.txt").exists():

@@ -79,8 +79,9 @@ in [GitHub Actions](.github/workflows/tests.yml).
   work), and every push deploys the exact commit from the push, never "latest main". A late or
   out-of-order webhook never deploys an older commit over a newer one.
 - **Auto-detects how to build**: a repo `Dockerfile`, or a generated one for Node, Python (optional
-  `Procfile`) and static sites. Generated images run as a non-root user. `root_dir` deploys a
-  subfolder of a monorepo.
+  `Procfile`) and static sites. A `package.json` with a `build` script and no `start` script (Vite,
+  Create React App) is built with Node and its `dist/`, `build/` or `out/` served as static files.
+  Generated images run as a non-root user. `root_dir` deploys a subfolder of a monorepo.
 - **Zero-downtime rollouts**: `maxUnavailable: 0`, `maxSurge: 1` and a readiness probe on your health
   path. If the new pod crash-loops, gets OOM-killed or never becomes ready, Orbit puts back the
   previous pod template (like `kubectl rollout undo`) and the old version keeps serving.

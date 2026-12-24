@@ -104,6 +104,10 @@ def rules(ev: dict) -> Diagnosis:
     if phase == "rollout" and "exited" in detail:
         if re.search(r"Cannot find module|ModuleNotFoundError|No module named", rt):
             return d("missing_dependency", "A module is missing at runtime.", [detail], "Add it to dependencies.", 0.7)
+        if m := re.search(r'Missing script: "?start"?', rt):
+            return d("crash_on_start", "npm start failed: package.json has no start script.", [detail, m.group(0)],
+                     "Add a start script that runs the server, or a build script that writes dist/ so Orbit "
+                     "serves the output as a static site.", 0.9)
         return d("crash_on_start", "The app exited during start-up.", [detail], "Read the runtime log.", 0.5)
     return d("unknown", "No rule matched.", [detail], "Inspect the logs manually.", 0.1)
 

@@ -88,6 +88,17 @@ def test_detect_stacks(tmp_path):
     assert detect.detect(e) == ("unknown", None)
 
 
+def test_detect_build_only_package_is_static(tmp_path):
+    _write(tmp_path, {"package.json": '{"scripts":{"dev":"vite","build":"vite build"}}', "package-lock.json": "{}"})
+    stack, df = detect.detect(tmp_path)
+    assert stack == "node-static"
+    assert "RUN npm ci" in df and "npm start" not in df          # devDependencies (vite) are installed
+    assert "COPY --from=build /site /www" in df and df.rstrip().endswith('-c /etc/httpd.conf"]')
+    assert ".js:text/javascript" in df and "${PORT:-8080}" in df  # module scripts need a JS MIME type
+    _write(tmp_path, {"package.json": '{"scripts":{"build":"vite build","start":"node server.js"}}'})
+    assert detect.detect(tmp_path)[0] == "node"                   # a start script still means a server
+
+
 def _ev(phase, detail, build="", rt=""):
     return {"failure_phase": phase, "failure_detail": detail, "build_log_tail": build, "runtime_log_tail": rt,
             "project_config": {"mem_limit_mb": 128}}
@@ -103,6 +114,12 @@ def _ev(phase, detail, build="", rt=""):
 ])
 def test_rule_baseline(ev, cat):
     assert doctor.rules(ev).category == cat
+
+
+def test_missing_start_script_rule():
+    rt = 'npm error Missing script: "start"\nnpm error Did you mean one of these?'
+    dg = doctor.rules(_ev("rollout", "container exited with code 1 (2 restarts, CrashLoopBackOff)", rt=rt))
+    assert dg.category == "crash_on_start" and dg.confidence == 0.9 and "start script" in dg.summary
 
 
 def test_traefik_service_selector_matches_only_its_own_app():
